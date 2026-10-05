@@ -46,6 +46,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     durationSeconds,
     setCurrentTime,
     setDuration,
+    resetPlayback,
     togglePlayPause,
     toggleFullscreen,
     setState: setPlaybackState,
@@ -58,6 +59,11 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   // Keep TV/Host screen awake during playback
   useKeepAwakeHost(true);
   useEchoRoom(roomCode);
+
+  // Reset playback timestamp when current playing song changes or is empty
+  useEffect(() => {
+    resetPlayback();
+  }, [currentPlaying?.id]);
 
   // Allow phone to naturally rotate based on device orientation sensor
   useEffect(() => {
