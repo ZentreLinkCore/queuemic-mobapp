@@ -1,17 +1,23 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
 import { HeaderBar } from '../components/common/HeaderBar';
-import { NowPlayingHero } from '../components/queue/NowPlayingHero';
+import { HostVideoPlayer } from '../components/player/HostVideoPlayer';
+import { PlaybackControls } from '../components/player/PlaybackControls';
 import { QueueItemCard } from '../components/queue/QueueItemCard';
 import { EmptyQueueState } from '../components/queue/EmptyQueueState';
 import { MemberListSheet } from '../components/room/MemberListSheet';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
 import { useQueueStore } from '../store/useQueueStore';
+import { usePlaybackStore } from '../store/usePlaybackStore';
+import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
 import { useEchoRoom } from '../hooks/useEchoRoom';
+import { queueApi } from '../api/queueApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GuestRoom'>;
 
@@ -19,9 +25,61 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
   const { roomCode } = route.params;
   const { currentRoom, members, isMemberListVisible, setMemberListVisible, leaveRoom } =
     useRoomStore();
-  const { currentPlaying, queue } = useQueueStore();
+  const { currentPlaying, queue, setQueue, setCurrentPlaying, skipSong } = useQueueStore();
+  const {
+    state: playbackState,
+    isFullscreen,
+    currentTimeSeconds,
+    durationSeconds,
+    setCurrentTime,
+    setDuration,
+    resetPlayback,
+    togglePlayPause,
+    toggleFullscreen,
+    setState: setPlaybackState,
+  } = usePlaybackStore();
 
+  const [seekTarget, setSeekTarget] = useState<number | null>(null);
+
+  useKeepAwakeHost(true);
   useEchoRoom(roomCode);
+
+  // Reset playback timestamp when current playing song changes
+  useEffect(() => {
+    resetPlayback();
+  }, [currentPlaying?.id]);
+
+  // Enable device rotation for fullscreen video experience
+  useEffect(() => {
+    ScreenOrientation.unlockAsync().catch(() => {});
+    return () => {
+      ScreenOrientation.unlockAsync().catch(() => {});
+    };
+  }, []);
+
+  // Fetch initial queue and current song on room entry
+  useEffect(() => {
+    queueApi
+      .getQueue(roomCode)
+      .then((res) => {
+        if (res.success && res.data) {
+          if (!currentPlaying && res.data.length > 0) {
+            setCurrentPlaying(res.data[0]);
+            setQueue(res.data.slice(1));
+          } else {
+            setQueue(res.data);
+          }
+        }
+      })
+      .catch((err) => console.warn('⚠️ [Load Guest Queue Error]:', err));
+  }, [roomCode]);
+
+  const nextSong = queue.length > 0 ? queue[0] : null;
+
+  const handleSeek = (seconds: number) => {
+    setCurrentTime(seconds);
+    setSeekTarget(seconds);
+  };
 
   const handleLeave = () => {
     leaveRoom();
@@ -30,71 +88,100 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
 
   return (
     <View style={styles.container}>
-      <HeaderBar
-        title={currentRoom?.name || 'Karaoke Party'}
-        subtitle={`Room Code: ${roomCode}`}
-        rightAction={
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              onPress={() => setMemberListVisible(true)}
-              style={styles.membersBadge}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-            >
-              <Text style={styles.membersText}>👥 {members.length}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={handleLeave}
-              style={styles.leaveBtn}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-            >
-              <Text style={styles.leaveText}>Exit</Text>
-            </TouchableOpacity>
-          </View>
-        }
-      />
+      <StatusBar hidden={isFullscreen} />
 
-      <FlatList
-        data={queue}
-        keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={styles.content}
-        ListHeaderComponent={
-          <View>
-            <NowPlayingHero item={currentPlaying} />
-
-            <View style={styles.queueHeaderRow}>
-              <View>
-                <Text style={styles.queueTitle}>Up Next in Queue</Text>
-                <Text style={styles.queueSubtitle}>{queue.length} songs waiting</Text>
-              </View>
-
-              <NeonButton
-                title="+ Add Song"
-                size="sm"
-                onPress={() => navigation.navigate('SongSearch', { roomCode })}
-              />
+      {!isFullscreen && (
+        <HeaderBar
+          title={currentRoom?.name || 'Karaoke Party'}
+          subtitle={`Guest View • Room Code: ${roomCode}`}
+          rightAction={
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                onPress={() => setMemberListVisible(true)}
+                style={styles.membersBadge}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+              >
+                <Text style={styles.membersText}>👥 {members.length}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleLeave}
+                style={styles.leaveBtn}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+              >
+                <Text style={styles.leaveText}>Exit</Text>
+              </TouchableOpacity>
             </View>
-          </View>
-        }
-        renderItem={({ item }) => (
-          <QueueItemCard item={item} isHost={false} />
-        )}
-        ListEmptyComponent={
-          <EmptyQueueState
-            onSearchPress={() => navigation.navigate('SongSearch', { roomCode })}
-          />
-        }
-      />
+          }
+        />
+      )}
 
-      {/* Floating Search Floating CTA */}
-      <View style={styles.floatingContainer}>
-        <NeonButton
-          title="🔍 Search Song Catalog"
-          variant="secondary"
-          size="lg"
-          onPress={() => navigation.navigate('SongSearch', { roomCode })}
-          style={styles.floatingBtn}
+      {/* Embedded YouTube Karaoke Video Player */}
+      <View style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}>
+        <HostVideoPlayer
+          currentSong={currentPlaying}
+          playbackState={playbackState}
+          isFullscreen={isFullscreen}
+          onSongEnd={skipSong}
+          onPlaybackStateChange={setPlaybackState}
+          onToggleFullscreen={toggleFullscreen}
+          onPlayPause={togglePlayPause}
+          onSkip={skipSong}
+          onSeek={handleSeek}
+          seekTarget={seekTarget}
+          nextSong={nextSong}
+          currentTimeSeconds={currentTimeSeconds}
+          durationSeconds={durationSeconds}
+          onTimeUpdate={(c, d) => {
+            setCurrentTime(c);
+            setDuration(d);
+          }}
+        />
+      </View>
+
+      {/* Queue List */}
+      <View style={isFullscreen ? styles.hidden : styles.flex1}>
+        <FlatList
+          data={queue}
+          keyExtractor={(item) => item.id.toString()}
+          contentContainerStyle={styles.content}
+          ListHeaderComponent={
+            <View>
+              {/* Playback Control HUD for Guest */}
+              <PlaybackControls
+                playbackState={playbackState}
+                onPlayPause={togglePlayPause}
+                onSkip={skipSong}
+                onSeek={handleSeek}
+                onToggleFullscreen={toggleFullscreen}
+                isFullscreen={false}
+                currentTimeSeconds={currentTimeSeconds}
+                durationSeconds={durationSeconds}
+              />
+
+              <View style={styles.queueHeaderRow}>
+                <View>
+                  <Text style={styles.queueTitle}>Up Next in Queue</Text>
+                  <Text style={styles.queueSubtitle}>{queue.length} songs waiting</Text>
+                </View>
+
+                <NeonButton
+                  title="+ Add Song"
+                  size="sm"
+                  onPress={() => navigation.navigate('SongSearch', { roomCode })}
+                />
+              </View>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <QueueItemCard item={item} isHost={false} />
+          )}
+          ListEmptyComponent={
+            <EmptyQueueState
+              onSearchPress={() => navigation.navigate('SongSearch', { roomCode })}
+            />
+          }
         />
       </View>
 
@@ -114,9 +201,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  flex1: {
+    flex: 1,
+  },
+  hidden: {
+    display: 'none',
+  },
+  playerWrapperNormal: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
   content: {
     padding: 16,
-    paddingBottom: 90,
+    paddingBottom: 28,
   },
   headerActions: {
     flexDirection: 'row',
@@ -160,18 +257,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textMuted,
     marginTop: 2,
-  },
-  floatingContainer: {
-    position: 'absolute',
-    bottom: 20,
-    left: 16,
-    right: 16,
-  },
-  floatingBtn: {
-    shadowColor: colors.secondary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    elevation: 8,
   },
 });
