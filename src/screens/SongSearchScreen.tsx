@@ -16,7 +16,22 @@ import { Song, KaraokeQueueItem } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SongSearch'>;
 
-const CATEGORIES = ['All Hits', 'Rock', 'Pop', 'Acoustic', 'Duets', '80s & 90s', 'Party Classics'];
+interface CategoryItem {
+  id: string;
+  label: string;
+  icon: string;
+  query: string;
+}
+
+const CATEGORIES: CategoryItem[] = [
+  { id: 'all', label: 'All Hits', icon: '🔥', query: '' },
+  { id: 'opm', label: 'OPM & Rock', icon: '🎸', query: 'OPM Rock' },
+  { id: 'pop', label: 'Pop & Billboard', icon: '✨', query: 'Pop' },
+  { id: 'acoustic', label: 'Acoustic & Chill', icon: '🎵', query: 'Acoustic' },
+  { id: 'duets', label: 'Duets & Love', icon: '🎤', query: 'Duet' },
+  { id: 'retro', label: '80s & 90s', icon: '📼', query: '80s 90s' },
+  { id: 'party', label: 'Party Bangers', icon: '🎉', query: 'Party' },
+];
 
 export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
   const { roomCode } = route.params;
@@ -24,7 +39,7 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
   const { queue, addToQueue } = useQueueStore();
 
   const [query, setQuery] = useState('');
-  const [activeCategory, setActiveCategory] = useState('All Hits');
+  const [activeCategoryId, setActiveCategoryId] = useState('all');
   const [results, setResults] = useState<Song[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
@@ -97,34 +112,43 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
       <View style={styles.content}>
         <SearchInput
           value={query}
-          onChangeText={setQuery}
-          onClear={() => setQuery('')}
+          onChangeText={(text) => {
+            setQuery(text);
+            if (text === '') setActiveCategoryId('all');
+          }}
+          onClear={() => {
+            setQuery('');
+            setActiveCategoryId('all');
+          }}
           placeholder="Search by song name or artist..."
         />
 
-        {/* Category Pills */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categories}
-        >
-          {CATEGORIES.map((cat) => {
-            const isActive = activeCategory === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                onPress={() => {
-                  setActiveCategory(cat);
-                  setQuery(cat === 'All Hits' ? '' : cat);
-                }}
-                style={[styles.catPill, isActive && styles.activeCatPill]}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.catText, isActive && styles.activeCatText]}>{cat}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        {/* Sleek Category Tabs */}
+        <View style={styles.categoryWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categories}
+          >
+            {CATEGORIES.map((cat) => {
+              const isActive = activeCategoryId === cat.id;
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  onPress={() => {
+                    setActiveCategoryId(cat.id);
+                    setQuery(cat.query);
+                  }}
+                  style={[styles.catPill, isActive && styles.activeCatPill]}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.catIcon}>{cat.icon}</Text>
+                  <Text style={[styles.catText, isActive && styles.activeCatText]}>{cat.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
 
         <View style={styles.resultsHeader}>
           <Text style={styles.resultsCount}>
@@ -170,32 +194,48 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
   },
+  categoryWrapper: {
+    marginVertical: 12,
+  },
   categories: {
     gap: 8,
-    paddingBottom: 14,
+    paddingHorizontal: 2,
   },
   catPill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingVertical: 9,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    gap: 6,
   },
   activeCatPill: {
-    backgroundColor: colors.primary,
+    backgroundColor: 'rgba(139, 92, 246, 0.25)',
     borderColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  catIcon: {
+    fontSize: 13,
   },
   catText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: colors.textMuted,
   },
   activeCatText: {
     color: '#FFFFFF',
+    fontWeight: '800',
   },
   resultsHeader: {
     marginBottom: 10,
+    marginTop: 2,
   },
   resultsCount: {
     fontSize: 12,
