@@ -258,6 +258,19 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     (function() {
       window.__KARAOKE_SHOULD_PLAY = ${isPlaying ? 'true' : 'false'};
 
+      // After the player is resized (e.g. leaving fullscreen) YouTube's own page code keeps calling
+      // pauseVideo() several times a second, re-pausing every resume. The app is the only source of
+      // truth for play/pause (YouTube's controls are not touchable), so a pause() while the app wants
+      // playback is dropped. App pauses (PAUSE_JS) clear __KARAOKE_SHOULD_PLAY first and go through.
+      if (!HTMLMediaElement.prototype.__karaokePauseGuarded) {
+        HTMLMediaElement.prototype.__karaokePauseGuarded = true;
+        var nativePause = HTMLMediaElement.prototype.pause;
+        HTMLMediaElement.prototype.pause = function() {
+          if (window.__KARAOKE_SHOULD_PLAY && !this.ended && document.visibilityState === 'visible') return;
+          return nativePause.apply(this, arguments);
+        };
+      }
+
       function injectStyle() {
         var root = document.head || document.documentElement;
         if (root && !document.getElementById('queuemic-clean-style')) {
