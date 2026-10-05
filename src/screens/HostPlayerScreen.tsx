@@ -14,6 +14,7 @@ import { EmptyQueueState } from '../components/queue/EmptyQueueState';
 import { QRCodeModal } from '../components/room/QRCodeModal';
 import { MemberListSheet } from '../components/room/MemberListSheet';
 import { TransferHostModal } from '../components/room/TransferHostModal';
+import { SongSearchModal } from '../components/search/SongSearchModal';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
 import { useQueueStore } from '../store/useQueueStore';
@@ -52,6 +53,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const [targetMemberForTransfer, setTargetMemberForTransfer] = useState<RoomMember | null>(null);
   const [seekTarget, setSeekTarget] = useState<number | null>(null);
+  const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
 
   // Keep TV/Host screen awake during playback
   useKeepAwakeHost(true);
@@ -189,7 +191,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
                 <NeonButton
                   title="+ Add Song"
                   size="sm"
-                  onPress={() => navigation.navigate('SongSearch', { roomCode })}
+                  onPress={() => setIsSearchModalVisible(true)}
                 />
               </View>
             </View>
@@ -207,13 +209,19 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
           )}
           ListEmptyComponent={
             <EmptyQueueState
-              onSearchPress={() => navigation.navigate('SongSearch', { roomCode })}
+              onSearchPress={() => setIsSearchModalVisible(true)}
             />
           }
         />
       </View>
 
       {/* Modals */}
+      <SongSearchModal
+        visible={isSearchModalVisible}
+        roomCode={roomCode}
+        onClose={() => setIsSearchModalVisible(false)}
+      />
+
       <QRCodeModal
         visible={isQrModalVisible}
         roomCode={roomCode}
