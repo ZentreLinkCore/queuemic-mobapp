@@ -29,6 +29,36 @@ const formatTime = (totalSecs: number = 0) => {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
+// Injected commands. They use helpers defined in injectedJS, with raw-<video> fallbacks
+// in case the helpers are not ready yet.
+const PLAY_JS = `
+  (function() {
+    window.__KARAOKE_SHOULD_PLAY = true;
+    window.__KARAOKE_RESUME_COUNT = 0;
+    if (window.__karaokePlay) { window.__karaokePlay(); }
+    else { var v = document.querySelector('video'); if (v && v.paused) v.play().catch(function() {}); }
+  })();
+  true;
+`;
+
+const PAUSE_JS = `
+  (function() {
+    window.__KARAOKE_SHOULD_PLAY = false;
+    if (window.__karaokePause) { window.__karaokePause(); }
+    else { var v = document.querySelector('video'); if (v && !v.paused) v.pause(); }
+  })();
+  true;
+`;
+
+const seekJs = (seconds: number) => `
+  (function() {
+    var p = document.getElementById('movie_player');
+    if (p && typeof p.seekTo === 'function') { p.seekTo(${seconds}, true); }
+    else { var v = document.querySelector('video'); if (v) v.currentTime = ${seconds}; }
+  })();
+  true;
+`;
+
 export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   currentSong,
   playbackState,
@@ -79,48 +109,24 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     }
   }, [isFullscreen, showFullscreenHud]);
 
-  // Clean, deterministic play/pause control without aggressive event loops
+  // Play/pause through YouTube's own player API so its internal state machine stays in sync.
+  // Calling video.play() directly leaves YouTube thinking it is paused, and it re-pauses the video.
   useEffect(() => {
     if (!webViewRef.current) return;
-    if (isPlaying) {
-      webViewRef.current.injectJavaScript(`
-        (function() {
-          window.__KARAOKE_SHOULD_PLAY = true;
-          var v = document.querySelector('video');
-          if (v && v.paused) {
-            v.play().catch(function() {});
-          }
-        })();
-        true;
-      `);
-    } else {
-      webViewRef.current.injectJavaScript(`
-        (function() {
-          window.__KARAOKE_SHOULD_PLAY = false;
-          var v = document.querySelector('video');
-          if (v && !v.paused) {
-            v.pause();
-          }
-        })();
-        true;
-      `);
-    }
+    webViewRef.current.injectJavaScript(isPlaying ? PLAY_JS : PAUSE_JS);
   }, [isPlaying]);
 
-  // Guard window: for 2.5s after a fullscreen toggle, any native pause caused by the
-  // layout change is immediately resumed (only while the app wants playback).
+  // After a fullscreen toggle, re-assert the desired state a few times while the layout settles.
   useEffect(() => {
     if (!webViewRef.current) return;
     webViewRef.current.injectJavaScript(`
       (function() {
-        window.__KARAOKE_GUARD_UNTIL = Date.now() + 2500;
-        function resume() {
-          var v = document.querySelector('video');
-          if (window.__KARAOKE_SHOULD_PLAY && v && v.paused) {
-            v.play().catch(function() {});
-          }
-        }
-        [100, 300, 600, 1000, 1600, 2400].forEach(function(d) { setTimeout(resume, d); });
+        window.__KARAOKE_RESUME_COUNT = 0;
+        [150, 400, 800, 1400, 2200].forEach(function(d) {
+          setTimeout(function() {
+            if (window.__KARAOKE_SHOULD_PLAY && window.__karaokePlay) window.__karaokePlay();
+          }, d);
+        });
       })();
       true;
     `);
@@ -129,15 +135,7 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   // Support external seek target
   useEffect(() => {
     if (seekTarget !== null && seekTarget !== undefined && webViewRef.current) {
-      webViewRef.current.injectJavaScript(`
-        (function() {
-          var v = document.querySelector('video');
-          if (v) {
-            v.currentTime = ${seekTarget};
-          }
-        })();
-        true;
-      `);
+      webViewRef.current.injectJavaScript(seekJs(seekTarget));
     }
   }, [seekTarget]);
 
@@ -146,15 +144,7 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     const touchX = Math.max(0, Math.min(event.nativeEvent.locationX, trackWidth));
     const targetSeconds = Math.floor((touchX / trackWidth) * durationSeconds);
     if (webViewRef.current) {
-      webViewRef.current.injectJavaScript(`
-        (function() {
-          var v = document.querySelector('video');
-          if (v) {
-            v.currentTime = ${targetSeconds};
-          }
-        })();
-        true;
-      `);
+      webViewRef.current.injectJavaScript(seekJs(targetSeconds));
     }
     onSeek?.(targetSeconds);
   };
@@ -280,29 +270,51 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
       }
       injectStyle();
 
+      // Control through YouTube's player API; fall back to the raw <video> element.
+      window.__karaokePlay = function() {
+        var p = document.getElementById('movie_player');
+        if (p && typeof p.playVideo === 'function') {
+          p.playVideo();
+        } else {
+          var v = document.querySelector('video');
+          if (v && v.paused) v.play().catch(function() {});
+        }
+      };
+      window.__karaokePause = function() {
+        var p = document.getElementById('movie_player');
+        if (p && typeof p.pauseVideo === 'function') {
+          p.pauseVideo();
+        } else {
+          var v = document.querySelector('video');
+          if (v && !v.paused) v.pause();
+        }
+      };
+      window.__KARAOKE_RESUME_COUNT = 0;
+      setInterval(function() { window.__KARAOKE_RESUME_COUNT = 0; }, 4000);
+
       function monitorVideo() {
         var v = document.querySelector('video');
         if (v) {
           v.muted = false;
           v.volume = 1.0;
-          if (window.__KARAOKE_SHOULD_PLAY && v.paused) {
-            v.play().catch(function() {});
+          if (window.__KARAOKE_SHOULD_PLAY) {
+            window.__karaokePlay();
           }
           v.addEventListener('playing', function() {
             if (window.ReactNativeWebView) {
               window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'playing' }));
             }
           });
+          // Any pause we did not ask for (layout change, YouTube internals) is resumed.
           v.addEventListener('pause', function() {
-            if (v.ended) return;
-            var guarded = Date.now() < (window.__KARAOKE_GUARD_UNTIL || 0);
-            if (window.__KARAOKE_SHOULD_PLAY && guarded) {
+            if (v.ended || !window.__KARAOKE_SHOULD_PLAY) return;
+            if (window.__KARAOKE_RESUME_COUNT < 6) {
+              window.__KARAOKE_RESUME_COUNT++;
               setTimeout(function() {
-                if (window.__KARAOKE_SHOULD_PLAY && v.paused) v.play().catch(function() {});
-              }, 120);
-              return;
-            }
-            if (window.__KARAOKE_SHOULD_PLAY && window.ReactNativeWebView) {
+                if (window.__KARAOKE_SHOULD_PLAY && v.paused) window.__karaokePlay();
+              }, 150);
+            } else if (window.ReactNativeWebView) {
+              // Give up fighting; let the app show the real (paused) state.
               window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'paused' }));
             }
           });
