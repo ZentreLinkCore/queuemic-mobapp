@@ -107,24 +107,23 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     }
   }, [isPlaying]);
 
-  // Resume playback once on layout/fullscreen transition only if should be playing
+  // Guard window: for 2.5s after a fullscreen toggle, any native pause caused by the
+  // layout change is immediately resumed (only while the app wants playback).
   useEffect(() => {
-    if (!webViewRef.current || !isPlaying) return;
-    const timer = setTimeout(() => {
-      webViewRef.current?.injectJavaScript(`
-        (function() {
-          if (window.__KARAOKE_SHOULD_PLAY) {
-            var v = document.querySelector('video');
-            if (v && v.paused) {
-              v.play().catch(function() {});
-            }
+    if (!webViewRef.current) return;
+    webViewRef.current.injectJavaScript(`
+      (function() {
+        window.__KARAOKE_GUARD_UNTIL = Date.now() + 2500;
+        function resume() {
+          var v = document.querySelector('video');
+          if (window.__KARAOKE_SHOULD_PLAY && v && v.paused) {
+            v.play().catch(function() {});
           }
-        })();
-        true;
-      `);
-    }, 250);
-
-    return () => clearTimeout(timer);
+        }
+        [100, 300, 600, 1000, 1600, 2400].forEach(function(d) { setTimeout(resume, d); });
+      })();
+      true;
+    `);
   }, [isFullscreen]);
 
   // Support external seek target
@@ -294,6 +293,19 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
               window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'playing' }));
             }
           });
+          v.addEventListener('pause', function() {
+            if (v.ended) return;
+            var guarded = Date.now() < (window.__KARAOKE_GUARD_UNTIL || 0);
+            if (window.__KARAOKE_SHOULD_PLAY && guarded) {
+              setTimeout(function() {
+                if (window.__KARAOKE_SHOULD_PLAY && v.paused) v.play().catch(function() {});
+              }, 120);
+              return;
+            }
+            if (window.__KARAOKE_SHOULD_PLAY && window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'paused' }));
+            }
+          });
           v.addEventListener('ended', function() {
             if (window.ReactNativeWebView) {
               window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'ended' }));
@@ -378,6 +390,9 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
                 onSongEnd?.();
               } else if (msg.type === 'playing') {
                 setLoading(false);
+                if (!isPlaying) onPlaybackStateChange?.('playing');
+              } else if (msg.type === 'paused') {
+                if (isPlaying) onPlaybackStateChange?.('paused');
               } else if (msg.type === 'timeupdate') {
                 setLoading(false);
                 onTimeUpdate?.(msg.currentTime, msg.duration);
