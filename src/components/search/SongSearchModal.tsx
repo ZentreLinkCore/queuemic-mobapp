@@ -7,8 +7,8 @@ import {
   FlatList,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../theme/colors';
 import { SearchInput } from './SearchInput';
 import { SongSearchResultItem } from './SongSearchResultItem';
