@@ -1,0 +1,22 @@
+import { apiClient } from './client';
+import { Song, ApiResponse } from '../types';
+import { normalizeSong } from '../utils/normalizer';
+
+export const songApi = {
+  /**
+   * GET /api/v1/songs/search?q=...
+   */
+  async searchSongs(query: string): Promise<ApiResponse<Song[]>> {
+    const response = await apiClient.get<ApiResponse<any[]>>('/songs/search', {
+      params: { q: query },
+    });
+
+    const rawList = response.data?.data || [];
+    const normalizedSongs: Song[] = rawList.map(normalizeSong);
+
+    return {
+      ...response.data,
+      data: normalizedSongs,
+    };
+  },
+};

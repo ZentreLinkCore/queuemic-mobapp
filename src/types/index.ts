@@ -1,0 +1,96 @@
+export type MemberRole = 'host' | 'guest';
+
+export type QueueStatus = 'pending' | 'playing' | 'completed' | 'skipped' | 'removed';
+
+export type PlaybackState = 'playing' | 'paused' | 'buffering' | 'stopped';
+
+export interface RoomMember {
+  id: number;
+  roomId: number;
+  nickname: string;
+  avatarColor: string;
+  role: MemberRole;
+  isConnected: boolean;
+  lastSeenAt: string;
+}
+
+export interface Song {
+  id: number;
+  externalVideoId: string;
+  title: string;
+  artist: string;
+  durationFormatted: string;
+  durationSeconds: number;
+  thumbnailUrl: string;
+  sourceProvider: 'youtube' | 'custom';
+}
+
+export interface KaraokeQueueItem {
+  id: number;
+  roomId: number;
+  songId: number;
+  requestedByMemberId: number;
+  singerName: string;
+  position: number;
+  status: QueueStatus;
+  playedAt?: string | null;
+  finishedAt?: string | null;
+  song: Song;
+}
+
+export interface RoomSettings {
+  allowGuestReorder?: boolean;
+  maxQueuePerUser?: number;
+  allowExplicit?: boolean;
+}
+
+export interface Room {
+  id: number;
+  code: string;
+  name: string;
+  hostMemberId: number;
+  status: 'active' | 'closed';
+  settings?: RoomSettings;
+  createdAt: string;
+  currentPlayback?: PlaybackSession;
+}
+
+export interface PlaybackSession {
+  id: number;
+  roomId: number;
+  queueItemId?: number | null;
+  songId?: number | null;
+  state: PlaybackState;
+  currentTimeSeconds: number;
+  durationSeconds: number;
+  currentSong?: Song | null;
+  currentSinger?: string | null;
+}
+
+export interface CreateRoomPayload {
+  roomName: string;
+  nickname: string;
+  deviceUuid: string;
+}
+
+export interface JoinRoomPayload {
+  roomCode: string;
+  nickname: string;
+  deviceUuid: string;
+}
+
+export interface AddQueuePayload {
+  songId: number;
+  singerName: string;
+}
+
+export interface MoveQueuePayload {
+  direction: 'up' | 'down';
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+  code?: string;
+}
