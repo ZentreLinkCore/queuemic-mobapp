@@ -1,6 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, Modal, FlatList, TouchableOpacity } from 'react-native';
-import { colors } from '../../theme/colors';
+import { Modal, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import { Box, Text, useTheme } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { AvatarBadge } from '../common/AvatarBadge';
 import { RoomMember } from '../../types';
@@ -21,71 +21,110 @@ export const MemberListSheet: React.FC<MemberListSheetProps> = ({
   onTransferHostClick,
   isCurrentUserHost = false,
 }) => {
+  const theme = useTheme();
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <GlassCard style={styles.sheet} highlight>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>Party Members 👥</Text>
-              <Text style={styles.subtitle}>{members.length} singers connected</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeText}>✕</Text>
+      <Box flex={1} backgroundColor="black" style={styles.overlay}>
+        <GlassCard highlight accentColor="primary" style={styles.sheet} padding="xl">
+          <Box
+            flexDirection="row"
+            justifyContent="space-between"
+            alignItems="center"
+            marginBottom="l"
+          >
+            <Box>
+              <Text variant="h2">Party Members 👥</Text>
+              <Text variant="caption" color="textMuted" marginTop="xxs">
+                {members.length} singers connected
+              </Text>
+            </Box>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
+              <Box
+                width={32}
+                height={32}
+                borderRadius="full"
+                backgroundColor="surfaceElevated"
+                alignItems="center"
+                justifyContent="center"
+              >
+                <Text color="textMuted" fontSize={14} fontWeight="800">
+                  ✕
+                </Text>
+              </Box>
             </TouchableOpacity>
-          </View>
+          </Box>
 
           <FlatList
             data={members}
             keyExtractor={(item) => item.id.toString()}
             contentContainerStyle={styles.list}
+            showsVerticalScrollIndicator={false}
             renderItem={({ item }) => (
-              <View style={styles.memberRow}>
-                <View style={styles.memberInfo}>
+              <Box
+                flexDirection="row"
+                justifyContent="space-between"
+                alignItems="center"
+                paddingVertical="m"
+                borderBottomWidth={1}
+                borderBottomColor="surfaceBorder"
+              >
+                <Box flexDirection="row" alignItems="center">
                   <AvatarBadge
                     name={item.nickname}
                     color={item.avatarColor}
                     role={item.role}
-                    size={42}
+                    size={44}
                   />
-                  <View style={styles.nameContainer}>
-                    <Text style={styles.nickname}>{item.nickname}</Text>
-                    <View style={styles.roleContainer}>
-                      <View
-                        style={[
-                          styles.statusDot,
-                          { backgroundColor: item.isConnected ? colors.success : colors.textSubtle },
-                        ]}
+                  <Box marginLeft="m">
+                    <Text variant="bodyBold">{item.nickname}</Text>
+                    <Box flexDirection="row" alignItems="center" marginTop="xxs">
+                      <Box
+                        width={6}
+                        height={6}
+                        borderRadius="full"
+                        backgroundColor={item.isConnected ? 'success' : 'textSubtle'}
+                        marginRight="xs"
                       />
-                      <Text style={styles.roleText}>
+                      <Text variant="caption" color="textMuted">
                         {item.role === 'host' ? 'Party Host 👑' : 'Guest Singer'}
                       </Text>
-                    </View>
-                  </View>
-                </View>
+                    </Box>
+                  </Box>
+                </Box>
 
                 {isCurrentUserHost && item.role !== 'host' && onTransferHostClick && (
                   <TouchableOpacity
                     onPress={() => onTransferHostClick(item)}
-                    style={styles.transferBtn}
+                    activeOpacity={0.8}
                   >
-                    <Text style={styles.transferText}>Make Host</Text>
+                    <Box
+                      backgroundColor="surfaceElevated"
+                      borderWidth={1}
+                      borderColor="primary"
+                      paddingHorizontal="m"
+                      paddingVertical="xs"
+                      borderRadius="m"
+                    >
+                      <Text variant="captionBold" color="primaryLight">
+                        Make Host
+                      </Text>
+                    </Box>
                   </TouchableOpacity>
                 )}
-              </View>
+              </Box>
             )}
           />
 
           <NeonButton title="Close" variant="ghost" onPress={onClose} style={styles.bottomBtn} />
         </GlassCard>
-      </View>
+      </Box>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
     backgroundColor: 'rgba(5, 5, 10, 0.75)',
     justifyContent: 'flex-end',
   },
@@ -95,82 +134,12 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     maxHeight: '75%',
-    padding: 24,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  subtitle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
   },
   closeBtn: {
-    padding: 8,
-  },
-  closeText: {
-    color: colors.textMuted,
-    fontSize: 18,
-    fontWeight: '600',
+    padding: 4,
   },
   list: {
     paddingBottom: 16,
-  },
-  memberRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  memberInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  nameContainer: {
-    marginLeft: 14,
-  },
-  nickname: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  roleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 3,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 6,
-  },
-  roleText: {
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  transferBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: 'rgba(139, 92, 246, 0.2)',
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  transferText: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '700',
   },
   bottomBtn: {
     marginTop: 12,

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, Image } from 'react-native';
+import { Modal, Image, StyleSheet } from 'react-native';
 import QRCode from 'qrcode';
-import { colors } from '../../theme/colors';
+import { Box, Text } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { NeonButton } from '../common/NeonButton';
 
@@ -37,78 +37,74 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <GlassCard style={styles.card} highlight>
-          <Text style={styles.title}>Scan to Join Room</Text>
-          <Text style={styles.roomName}>{roomName}</Text>
+      <Box flex={1} style={styles.overlay} justifyContent="center" alignItems="center" padding="xl">
+        <GlassCard highlight accentColor="secondary" style={styles.card} padding="xl">
+          <Text variant="h2" textAlign="center" marginBottom="xxs">
+            Scan to Join Room
+          </Text>
+          <Text variant="caption" color="textMuted" textAlign="center" marginBottom="l">
+            {roomName}
+          </Text>
 
           {/* Real High-Resolution Scannable QR Code */}
-          <View style={styles.qrContainer}>
+          <Box
+            backgroundColor="white"
+            borderRadius="xl"
+            padding="m"
+            alignItems="center"
+            justifyContent="center"
+            width={220}
+            height={220}
+            marginBottom="l"
+            style={styles.qrShadow}
+          >
             {qrUri ? (
               <Image source={{ uri: qrUri }} style={styles.qrImage} resizeMode="contain" />
             ) : (
-              <View style={styles.qrPlaceholder}>
-                <Text style={styles.qrIcon}>📱</Text>
-                <Text style={styles.qrSubtext}>Generating QR Code...</Text>
-              </View>
+              <Box alignItems="center" justifyContent="center">
+                <Text fontSize={48} marginBottom="s">
+                  📱
+                </Text>
+                <Text variant="caption" color="textSubtle">
+                  Generating QR Code...
+                </Text>
+              </Box>
             )}
-          </View>
+          </Box>
 
-          <Text style={styles.instruction}>
+          <Text variant="caption" color="textMuted" textAlign="center" marginBottom="xs">
             Point phone camera at this QR code or enter code:
           </Text>
-          <Text style={styles.codeHighlight}>{roomCode}</Text>
+          <Text variant="code" fontSize={30} textAlign="center" marginBottom="l">
+            {roomCode}
+          </Text>
 
           <NeonButton
             title="Done"
             variant="secondary"
             onPress={onClose}
-            style={styles.closeBtn}
+            style={styles.fullWidth}
           />
         </GlassCard>
-      </View>
+      </Box>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
     backgroundColor: 'rgba(5, 5, 10, 0.85)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
   },
   card: {
     width: '100%',
     maxWidth: 360,
     alignItems: 'center',
-    padding: 24,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 4,
-  },
-  roomName: {
-    fontSize: 14,
-    color: colors.textMuted,
-    marginBottom: 16,
-  },
-  qrContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 220,
-    height: 220,
-    marginBottom: 18,
-    shadowColor: colors.primary,
+  qrShadow: {
+    shadowColor: '#06B6D4',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
+    shadowOpacity: 0.45,
+    shadowRadius: 18,
     elevation: 8,
   },
   qrImage: {
@@ -116,35 +112,7 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 12,
   },
-  qrPlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qrIcon: {
-    fontSize: 48,
-    marginBottom: 8,
-  },
-  qrSubtext: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  instruction: {
-    fontSize: 13,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginBottom: 6,
-    lineHeight: 18,
-  },
-  codeHighlight: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: colors.secondary,
-    letterSpacing: 6,
-    marginBottom: 20,
-    fontFamily: 'monospace',
-  },
-  closeBtn: {
+  fullWidth: {
     width: '100%',
   },
 });

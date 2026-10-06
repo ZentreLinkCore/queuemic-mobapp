@@ -1,6 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
-import { colors } from '../../theme/colors';
+import { Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { Box, Text } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { KaraokeQueueItem } from '../../types';
 
@@ -24,12 +24,24 @@ export const QueueItemCard: React.FC<QueueItemCardProps> = ({
   onRemove,
 }) => {
   return (
-    <GlassCard style={styles.card}>
-      <View style={styles.contentRow}>
-        {/* Position Badge */}
-        <View style={styles.positionBadge}>
-          <Text style={styles.positionText}>#{item.position}</Text>
-        </View>
+    <GlassCard padding="m" marginBottom="s">
+      <Box flexDirection="row" alignItems="center">
+        {/* Position Number */}
+        <Box
+          width={32}
+          height={32}
+          borderRadius="m"
+          backgroundColor="primaryGlow"
+          alignItems="center"
+          justifyContent="center"
+          marginRight="s"
+          borderWidth={1}
+          borderColor="primaryGlow"
+        >
+          <Text variant="captionBold" color="primaryLight">
+            #{item.position}
+          </Text>
+        </Box>
 
         {/* Thumbnail */}
         <Image
@@ -39,129 +51,80 @@ export const QueueItemCard: React.FC<QueueItemCardProps> = ({
         />
 
         {/* Info */}
-        <View style={styles.info}>
-          <Text style={styles.title} numberOfLines={1}>
+        <Box flex={1}>
+          <Text variant="bodyBold" numberOfLines={1}>
             {item.song.title}
           </Text>
-          <Text style={styles.artist} numberOfLines={1}>
+          <Text variant="caption" color="textMuted" numberOfLines={1} marginTop="xxs">
             {item.song.artist}
           </Text>
-          <View style={styles.metaRow}>
-            <View style={styles.singerTag}>
-              <Text style={styles.singerName}>🎤 {item.singerName}</Text>
-            </View>
-            <Text style={styles.duration}>{item.song.durationFormatted}</Text>
-          </View>
-        </View>
 
-        {/* Host Controls */}
+          <Box flexDirection="row" alignItems="center" marginTop="xs" gap="s">
+            <Box
+              backgroundColor="secondaryGlow"
+              paddingHorizontal="xs"
+              paddingVertical="xxs"
+              borderRadius="s"
+              flexDirection="row"
+              alignItems="center"
+            >
+              <Text variant="caption" color="secondary" fontWeight="700">
+                🎤 {item.singerName}
+              </Text>
+            </Box>
+            <Text variant="caption" color="textSubtle" fontFamily="monospace">
+              {item.song.durationFormatted}
+            </Text>
+          </Box>
+        </Box>
+
+        {/* Host Reorder/Remove Controls */}
         {isHost && (
-          <View style={styles.actions}>
+          <Box flexDirection="row" alignItems="center" marginLeft="s" gap="xs">
             {canMoveUp && onMoveUp && (
-              <TouchableOpacity onPress={onMoveUp} style={styles.reorderBtn}>
-                <Text style={styles.arrowIcon}>▲</Text>
+              <TouchableOpacity onPress={onMoveUp} style={styles.actionBtn}>
+                <Text color="textMuted" fontSize={11} fontWeight="800">
+                  ▲
+                </Text>
               </TouchableOpacity>
             )}
             {canMoveDown && onMoveDown && (
-              <TouchableOpacity onPress={onMoveDown} style={styles.reorderBtn}>
-                <Text style={styles.arrowIcon}>▼</Text>
+              <TouchableOpacity onPress={onMoveDown} style={styles.actionBtn}>
+                <Text color="textMuted" fontSize={11} fontWeight="800">
+                  ▼
+                </Text>
               </TouchableOpacity>
             )}
             {onRemove && (
               <TouchableOpacity onPress={onRemove} style={styles.removeBtn}>
-                <Text style={styles.removeText}>✕</Text>
+                <Text color="dangerLight" fontSize={13} fontWeight="800">
+                  ✕
+                </Text>
               </TouchableOpacity>
             )}
-          </View>
+          </Box>
         )}
-      </View>
+      </Box>
     </GlassCard>
   );
 };
 
 const styles = StyleSheet.create({
-  card: {
-    padding: 12,
-    marginBottom: 10,
-  },
-  contentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  positionBadge: {
-    width: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  positionText: {
-    color: colors.primary,
-    fontWeight: '800',
-    fontSize: 14,
-  },
   thumbnail: {
     width: 52,
     height: 52,
     borderRadius: 10,
-    backgroundColor: colors.surfaceElevated,
-    marginRight: 12,
+    backgroundColor: '#1E1F2E',
+    marginRight: 10,
   },
-  info: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  artist: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-    gap: 8,
-  },
-  singerTag: {
-    backgroundColor: 'rgba(6, 182, 212, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  singerName: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.secondary,
-  },
-  duration: {
-    fontSize: 11,
-    color: colors.textSubtle,
-    fontFamily: 'monospace',
-  },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 8,
-    gap: 4,
-  },
-  reorderBtn: {
-    padding: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 6,
-  },
-  arrowIcon: {
-    color: colors.textMuted,
-    fontSize: 10,
+  actionBtn: {
+    padding: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 8,
   },
   removeBtn: {
-    padding: 6,
-    marginLeft: 2,
-  },
-  removeText: {
-    color: colors.error,
-    fontSize: 14,
-    fontWeight: '700',
+    padding: 8,
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderRadius: 8,
   },
 });

@@ -1,21 +1,22 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
-
+import { Mic } from 'lucide-react-native';
+import { Box, Text, useTheme } from '../theme';
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
 export const SplashScreen: React.FC<Props> = ({ navigation }) => {
+  const theme = useTheme();
+
   useEffect(() => {
     let resolved = false;
 
     const checkSession = (force: boolean = false) => {
       if (resolved) return;
-      // Each store hydrates on its own; deciding after only the first one would drop a valid session on reload
       const isHydrated = useAuthStore.persist.hasHydrated() && useRoomStore.persist.hasHydrated();
       if (!isHydrated && !force) return;
       resolved = true;
@@ -36,7 +37,6 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
       navigation.replace('Home');
     };
 
-    // If already hydrated, proceed directly
     if (useAuthStore.persist.hasHydrated() && useRoomStore.persist.hasHydrated()) {
       const timer = setTimeout(() => checkSession(), 400);
       return () => clearTimeout(timer);
@@ -44,7 +44,6 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
 
     const unsubAuth = useAuthStore.persist.onFinishHydration(() => checkSession());
     const unsubRoom = useRoomStore.persist.onFinishHydration(() => checkSession());
-    // Safety net so a storage failure never leaves the user stuck on the splash
     const timer = setTimeout(() => checkSession(true), 3000);
 
     return () => {
@@ -55,70 +54,67 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
   }, [navigation]);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.glowCircle}>
-        <Text style={styles.logoIcon}>🎤</Text>
-      </View>
-      <Text style={styles.appName}>QueueMic</Text>
-      <Text style={styles.tagline}>Sing Together. Queue Instantly.</Text>
-      <View style={styles.footerBadge}>
-        <Text style={styles.footerText}>POWERED BY ZENTRELINK CORE</Text>
-      </View>
-    </View>
+    <Box
+      flex={1}
+      backgroundColor="mainBackground"
+      alignItems="center"
+      justifyContent="center"
+      padding="xl"
+    >
+      <Box
+        width={110}
+        height={110}
+        borderRadius="round"
+        backgroundColor="primaryGlow"
+        borderWidth={2}
+        borderColor="primary"
+        alignItems="center"
+        justifyContent="center"
+        marginBottom="xl"
+        style={styles.glowCircle}
+      >
+        <Text
+          fontSize={48}
+          style={{
+            textAlign: 'center',
+            includeFontPadding: false,
+          }}
+        >
+          🎤
+        </Text>
+      </Box>
+
+      <Text variant="hero" letterSpacing={3} marginBottom="xs">
+        QueueMic
+      </Text>
+      <Text variant="bodyMuted" letterSpacing={0.5}>
+        Sing Together. Queue Instantly.
+      </Text>
+
+      <Box
+        position="absolute"
+        bottom={36}
+        backgroundColor="surfaceElevated"
+        paddingHorizontal="m"
+        paddingVertical="xs"
+        borderRadius="m"
+        borderWidth={1}
+        borderColor="surfaceBorder"
+      >
+        <Text variant="badge" color="textSubtle" letterSpacing={1.5}>
+          POWERED BY QUEUEMIC CORE
+        </Text>
+      </Box>
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
   glowCircle: {
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: 'rgba(139, 92, 246, 0.2)',
-    borderWidth: 2,
-    borderColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.primary,
+    shadowColor: '#8B5CF6',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.6,
     shadowRadius: 24,
     elevation: 10,
-    marginBottom: 24,
-  },
-  logoIcon: {
-    fontSize: 52,
-  },
-  appName: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: colors.text,
-    letterSpacing: 3,
-    marginBottom: 8,
-  },
-  tagline: {
-    fontSize: 14,
-    color: colors.textMuted,
-    letterSpacing: 0.5,
-  },
-  footerBadge: {
-    position: 'absolute',
-    bottom: 36,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  footerText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: colors.textSubtle,
-    letterSpacing: 1.5,
   },
 });

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { HostVideoPlayer } from '../components/player/HostVideoPlayer';
 import { PlaybackControls } from '../components/player/PlaybackControls';
@@ -12,7 +13,6 @@ import { QueueItemCard } from '../components/queue/QueueItemCard';
 import { EmptyQueueState } from '../components/queue/EmptyQueueState';
 import { MemberListSheet } from '../components/room/MemberListSheet';
 import { SongSearchModal } from '../components/search/SongSearchModal';
-import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
 import { useQueueStore } from '../store/useQueueStore';
@@ -26,9 +26,17 @@ import { autoExitRoomSession } from '../navigation/navigationRef';
 type Props = NativeStackScreenProps<RootStackParamList, 'GuestRoom'>;
 
 export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { roomCode } = route.params;
-  const { currentRoom, members, setMembers, isMemberListVisible, setMemberListVisible, leaveRoom } =
-    useRoomStore();
+  const {
+    currentRoom,
+    members,
+    setMembers,
+    isMemberListVisible,
+    setMemberListVisible,
+    leaveRoom,
+  } = useRoomStore();
   const { currentPlaying, queue } = useQueueStore();
   const {
     state: playbackState,
@@ -42,19 +50,15 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     toggleFullscreen,
   } = usePlaybackStore();
 
-  // Search opens as a modal, not a pushed screen: a pushed screen takes this screen's WebView out of
-  // the window and iOS/Android pause its video until the guest comes back
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
 
   useKeepAwakeHost(true);
   useEchoRoom(roomCode);
 
-  // Reset playback timestamp when current playing song changes
   useEffect(() => {
     resetPlayback();
   }, [currentPlaying?.id]);
 
-  // Enable device rotation for fullscreen video experience
   useEffect(() => {
     ScreenOrientation.unlockAsync().catch(() => {});
     return () => {
@@ -62,7 +66,6 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     };
   }, []);
 
-  // Queue, now-playing and the host's position are loaded by useEchoRoom
   useEffect(() => {
     roomApi
       .getRoomMembers(roomCode)
@@ -75,21 +78,23 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
         console.warn('⚠️ [Load Guest Members Error]:', err);
         if (
           err?.code === 'ROOM_NOT_FOUND' ||
+          err?.code === 'INVALID_SESSION' ||
           err?.status === 404 ||
+          err?.status === 403 ||
           err?.message?.includes('not found') ||
-          err?.message?.includes('closed')
+          err?.message?.includes('closed') ||
+          err?.message?.includes('Invalid session')
         ) {
-          autoExitRoomSession('This party room no longer exists or has ended.');
+          autoExitRoomSession('Room session expired or room closed. Please rejoin.');
         }
       });
   }, [roomCode]);
 
   const nextSong = queue.length > 0 ? queue[0] : null;
-  const isPlaying = playbackState === 'playing';
 
   const canControlPlayback = Boolean(
     currentRoom?.settings?.allow_guest_playback_control ??
-    currentRoom?.settings?.allowGuestPlaybackControl
+      currentRoom?.settings?.allowGuestPlaybackControl
   );
 
   const handlePlayPause = async () => {
@@ -114,14 +119,13 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const handleLeave = () => {
-    // Free the seat on the server so others' member lists drop this guest; rejoining reuses it
     roomApi.leaveRoom(roomCode).catch(() => {});
     leaveRoom();
     navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
   };
 
   return (
-    <View style={styles.container}>
+    <Box flex={1} backgroundColor="mainBackground">
       <StatusBar hidden={isFullscreen} />
 
       {!isFullscreen && (
@@ -129,30 +133,63 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
           title={currentRoom?.name || 'QueueMic Room'}
           subtitle={`Guest View • Room Code: ${roomCode}`}
           rightAction={
-            <View style={styles.headerActions}>
+            <Box flexDirection="row" alignItems="center" gap="s">
+              {/* Members Count Pill */}
               <TouchableOpacity
                 onPress={() => setMemberListVisible(true)}
-                style={styles.membersBadge}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
-                <Text style={styles.membersText}>👥 {members.length}</Text>
+                <Box
+                  height={38}
+                  paddingHorizontal="m"
+                  borderRadius="l"
+                  backgroundColor="surfaceElevated"
+                  borderWidth={1}
+                  borderColor="primaryGlow"
+                  flexDirection="row"
+                  alignItems="center"
+                  gap="xs"
+                  style={styles.headerBtnShadow}
+                >
+                  <Text color="primaryLight" fontSize={12} fontWeight="800">
+                    👥 {members.length}
+                  </Text>
+                </Box>
               </TouchableOpacity>
+
+              {/* Exit Room Button */}
               <TouchableOpacity
                 onPress={handleLeave}
-                style={styles.leaveBtn}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
-                <Text style={styles.leaveText}>Exit</Text>
+                <Box
+                  height={38}
+                  paddingHorizontal="m"
+                  borderRadius="l"
+                  backgroundColor="surfaceElevated"
+                  borderWidth={1}
+                  borderColor="dangerGlow"
+                  flexDirection="row"
+                  alignItems="center"
+                  style={styles.headerBtnShadow}
+                >
+                  <Text color="dangerLight" fontSize={12} fontWeight="800">
+                    🚪 Leave
+                  </Text>
+                </Box>
               </TouchableOpacity>
-            </View>
+            </Box>
           }
         />
       )}
 
       {/* Embedded Edge-to-Edge YouTube Karaoke Video Player & Synchronized Playback Deck */}
-      <View style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}>
+      <Box
+        style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}
+        backgroundColor="black"
+      >
         <HostVideoPlayer
           currentSong={currentPlaying}
           playbackState={playbackState}
@@ -185,38 +222,46 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
             isHost={false}
           />
         )}
-      </View>
+      </Box>
 
       {/* Queue List */}
-      <View style={isFullscreen ? styles.hidden : styles.flex1}>
+      <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
         <FlatList
           data={queue}
           keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.queueContent,
+            { paddingBottom: Math.max(insets.bottom + 36, 48) },
+          ]}
+          showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <View style={styles.queueHeaderRow}>
-              <View>
-                <Text style={styles.queueTitle}>Up Next in Queue</Text>
-                <Text style={styles.queueSubtitle}>{queue.length} songs waiting</Text>
-              </View>
+            <Box
+              flexDirection="row"
+              justifyContent="space-between"
+              alignItems="center"
+              marginVertical="m"
+            >
+              <Box>
+                <Text variant="h3">Up Next in Queue</Text>
+                <Text variant="caption" color="textMuted" marginTop="xxs">
+                  {queue.length} songs waiting
+                </Text>
+              </Box>
 
               <NeonButton
                 title="+ Add Song"
                 size="sm"
+                variant="primary"
                 onPress={() => setIsSearchModalVisible(true)}
               />
-            </View>
+            </Box>
           }
-          renderItem={({ item }) => (
-            <QueueItemCard item={item} isHost={false} />
-          )}
+          renderItem={({ item }) => <QueueItemCard item={item} isHost={false} />}
           ListEmptyComponent={
-            <EmptyQueueState
-              onSearchPress={() => setIsSearchModalVisible(true)}
-            />
+            <EmptyQueueState onSearchPress={() => setIsSearchModalVisible(true)} />
           }
         />
-      </View>
+      </Box>
 
       <SongSearchModal
         visible={isSearchModalVisible}
@@ -231,72 +276,28 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
         onClose={() => setMemberListVisible(false)}
         isCurrentUserHost={false}
       />
-    </View>
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  flex1: {
-    flex: 1,
-  },
   hidden: {
     display: 'none',
   },
   playerWrapperNormal: {
     paddingHorizontal: 0,
     paddingTop: 0,
-    backgroundColor: '#000000',
   },
-  content: {
+  queueContent: {
     padding: 16,
     paddingTop: 8,
-    paddingBottom: 28,
+    paddingBottom: 32,
   },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  membersBadge: {
-    backgroundColor: 'rgba(139, 92, 246, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.borderHighlight,
-  },
-  membersText: {
-    color: colors.primary,
-    fontWeight: '800',
-    fontSize: 12,
-  },
-  leaveBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  leaveText: {
-    color: colors.error,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  queueHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginVertical: 14,
-  },
-  queueTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  queueSubtitle: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
+  headerBtnShadow: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 5,
+    elevation: 3,
   },
 });

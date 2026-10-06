@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Switch, Alert, Platform } from 'react-native';
+import { ScrollView, Switch, Alert, Platform, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
@@ -15,20 +16,32 @@ import { roomApi } from '../api/roomApi';
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
 export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { roomCode } = route.params;
-  const { currentRoom, updateRoomSettings, setQrModalVisible, setMemberListVisible, leaveRoom } = useRoomStore();
+  const {
+    currentRoom,
+    updateRoomSettings,
+    setQrModalVisible,
+    setMemberListVisible,
+    leaveRoom,
+  } = useRoomStore();
   const { role } = useAuthStore();
   const { setCurrentPlaying, setQueue } = useQueueStore();
   const { resetPlayback } = usePlaybackStore();
 
   const [allowGuestReorder, setAllowGuestReorder] = useState(
-    currentRoom?.settings?.allow_guest_reorder ?? currentRoom?.settings?.allowGuestReorder ?? false
+    currentRoom?.settings?.allow_guest_reorder ??
+      currentRoom?.settings?.allowGuestReorder ??
+      false
   );
   const [allowExplicit, setAllowExplicit] = useState(
     currentRoom?.settings?.allow_explicit ?? currentRoom?.settings?.allowExplicit ?? true
   );
   const [allowGuestPlaybackControl, setAllowGuestPlaybackControl] = useState(
-    currentRoom?.settings?.allow_guest_playback_control ?? currentRoom?.settings?.allowGuestPlaybackControl ?? false
+    currentRoom?.settings?.allow_guest_playback_control ??
+      currentRoom?.settings?.allowGuestPlaybackControl ??
+      false
   );
   const [isClosing, setIsClosing] = useState(false);
 
@@ -88,15 +101,16 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
       setCurrentPlaying(null);
       setQueue([]);
       setIsClosing(false);
-      // reset, not replace: replace would only swap out Settings and leave the closed room's
-      // HostPlayer mounted underneath, still playing and posting playback for the dead room
       navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
     }
   };
 
   const handleCloseRoom = () => {
     if (Platform.OS === 'web') {
-      const confirmed = typeof window !== 'undefined' ? window.confirm('Are you sure you want to end this session? All guests will be disconnected.') : true;
+      const confirmed =
+        typeof window !== 'undefined'
+          ? window.confirm('Are you sure you want to end this session? All guests will be disconnected.')
+          : true;
       if (confirmed) {
         executeClose();
       }
@@ -118,108 +132,163 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <Box flex={1} backgroundColor="mainBackground">
       <HeaderBar
         title="Room Settings"
         subtitle={`Code: ${roomCode}`}
         onBack={() => navigation.goBack()}
       />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 36, 40) },
+        ]}
+      >
         {/* Room Info */}
-        <GlassCard style={styles.card}>
-          <Text style={styles.sectionTitle}>Room Information</Text>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Room Name</Text>
-            <Text style={styles.infoValue}>{currentRoom?.name}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Room Code</Text>
-            <Text style={styles.codeValue}>{roomCode}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Your Role</Text>
-            <Text style={[styles.infoValue, { color: isHost ? colors.accent : colors.secondary }]}>
+        <GlassCard padding="l" marginBottom="l">
+          <Text variant="h3" marginBottom="m">
+            Room Information
+          </Text>
+          <Box
+            flexDirection="row"
+            justifyContent="space-between"
+            alignItems="center"
+            paddingVertical="s"
+            borderBottomWidth={1}
+            borderBottomColor="surfaceBorder"
+          >
+            <Text variant="bodyMuted">Room Name</Text>
+            <Text variant="bodyBold">{currentRoom?.name || 'QueueMic Room'}</Text>
+          </Box>
+          <Box
+            flexDirection="row"
+            justifyContent="space-between"
+            alignItems="center"
+            paddingVertical="s"
+            borderBottomWidth={1}
+            borderBottomColor="surfaceBorder"
+          >
+            <Text variant="bodyMuted">Room Code</Text>
+            <Text variant="bodyBold" color="secondary" letterSpacing={2} fontFamily="monospace">
+              {roomCode}
+            </Text>
+          </Box>
+          <Box
+            flexDirection="row"
+            justifyContent="space-between"
+            alignItems="center"
+            paddingVertical="s"
+          >
+            <Text variant="bodyMuted">Your Role</Text>
+            <Text variant="bodyBold" color={isHost ? 'accent' : 'secondary'}>
               {isHost ? 'Host 👑' : 'Guest'}
             </Text>
-          </View>
+          </Box>
         </GlassCard>
 
         {/* Quick Actions */}
-        <GlassCard style={styles.card}>
-          <Text style={styles.sectionTitle}>Party Shortcuts</Text>
-          <NeonButton
-            title="📱 Show Room QR Code"
-            variant="ghost"
-            onPress={() => {
-              navigation.goBack();
-              setQrModalVisible(true);
-            }}
-            style={styles.actionBtn}
-          />
-          <NeonButton
-            title="👥 Manage Party Members"
-            variant="ghost"
-            onPress={() => {
-              navigation.goBack();
-              setMemberListVisible(true);
-            }}
-            style={styles.actionBtn}
-          />
+        <GlassCard padding="l" marginBottom="l">
+          <Text variant="h3" marginBottom="m">
+            Party Shortcuts
+          </Text>
+          <Box gap="s">
+            <NeonButton
+              title="📱 Show Room QR Code"
+              variant="ghost"
+              onPress={() => {
+                navigation.goBack();
+                setQrModalVisible(true);
+              }}
+            />
+            <NeonButton
+              title="👥 Manage Party Members"
+              variant="ghost"
+              onPress={() => {
+                navigation.goBack();
+                setMemberListVisible(true);
+              }}
+            />
+          </Box>
         </GlassCard>
 
         {/* Host Rules & Toggles */}
         {isHost && (
-          <GlassCard style={styles.card}>
-            <Text style={styles.sectionTitle}>Queue & Content Controls</Text>
+          <GlassCard padding="l" marginBottom="l">
+            <Text variant="h3" marginBottom="m">
+              Queue & Playback Controls
+            </Text>
 
-            <View style={styles.switchRow}>
-              <View style={styles.switchInfo}>
-                <Text style={styles.switchTitle}>Allow Guests to Play / Pause & Skip</Text>
-                <Text style={styles.switchSubtitle}>
+            <Box
+              flexDirection="row"
+              justifyContent="space-between"
+              alignItems="center"
+              paddingVertical="m"
+              borderBottomWidth={1}
+              borderBottomColor="surfaceBorder"
+            >
+              <Box flex={1} marginRight="m">
+                <Text variant="bodyBold">Allow Guests to Play / Pause & Skip</Text>
+                <Text variant="caption" color="textMuted" marginTop="xxs">
                   Let connected party guests pause, resume, and skip songs from their phones.
                 </Text>
-              </View>
+              </Box>
               <Switch
                 value={allowGuestPlaybackControl}
                 onValueChange={handleToggleGuestPlayback}
-                trackColor={{ false: '#334155', true: colors.primary }}
+                trackColor={{ false: '#334155', true: theme.colors.primary }}
               />
-            </View>
+            </Box>
 
-            <View style={styles.switchRow}>
-              <View style={styles.switchInfo}>
-                <Text style={styles.switchTitle}>Allow Guests to Reorder</Text>
-                <Text style={styles.switchSubtitle}>
-                  Let party members move their own songs up or down.
+            <Box
+              flexDirection="row"
+              justifyContent="space-between"
+              alignItems="center"
+              paddingVertical="m"
+              borderBottomWidth={1}
+              borderBottomColor="surfaceBorder"
+            >
+              <Box flex={1} marginRight="m">
+                <Text variant="bodyBold">Allow Guests to Reorder</Text>
+                <Text variant="caption" color="textMuted" marginTop="xxs">
+                  Let party members move their own songs up or down in queue.
                 </Text>
-              </View>
+              </Box>
               <Switch
                 value={allowGuestReorder}
                 onValueChange={handleToggleGuestReorder}
-                trackColor={{ false: '#334155', true: colors.primary }}
+                trackColor={{ false: '#334155', true: theme.colors.primary }}
               />
-            </View>
+            </Box>
 
-            <View style={styles.switchRow}>
-              <View style={styles.switchInfo}>
-                <Text style={styles.switchTitle}>Allow Explicit Song Titles</Text>
-                <Text style={styles.switchSubtitle}>Show unfiltered search results.</Text>
-              </View>
+            <Box
+              flexDirection="row"
+              justifyContent="space-between"
+              alignItems="center"
+              paddingVertical="m"
+            >
+              <Box flex={1} marginRight="m">
+                <Text variant="bodyBold">Allow Explicit Song Titles</Text>
+                <Text variant="caption" color="textMuted" marginTop="xxs">
+                  Show unfiltered search results from catalog.
+                </Text>
+              </Box>
               <Switch
                 value={allowExplicit}
                 onValueChange={handleToggleExplicit}
-                trackColor={{ false: '#334155', true: colors.primary }}
+                trackColor={{ false: '#334155', true: theme.colors.primary }}
               />
-            </View>
+            </Box>
           </GlassCard>
         )}
 
         {/* Danger Zone */}
         {isHost && (
-          <GlassCard style={[styles.card, styles.dangerCard]}>
-            <Text style={styles.dangerTitle}>Danger Zone</Text>
-            <Text style={styles.dangerSubtitle}>
+          <GlassCard highlight accentColor="danger" padding="l" marginBottom="xxl">
+            <Text variant="h3" color="dangerLight" marginBottom="xxs">
+              Danger Zone
+            </Text>
+            <Text variant="caption" color="textMuted" marginBottom="l">
               Ending the room immediately stops TV playback and disconnects all connected phones.
             </Text>
             <NeonButton
@@ -227,99 +296,17 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               variant="danger"
               loading={isClosing}
               onPress={handleCloseRoom}
-              style={styles.dangerBtn}
+              size="md"
             />
           </GlassCard>
         )}
       </ScrollView>
-    </View>
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
+  scrollContent: {
     padding: 16,
-    gap: 16,
-  },
-  card: {
-    padding: 18,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 14,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  infoLabel: {
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-  infoValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  codeValue: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: colors.secondary,
-    letterSpacing: 2,
-    fontFamily: 'monospace',
-  },
-  actionBtn: {
-    marginBottom: 10,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  switchInfo: {
-    flex: 1,
-    marginRight: 14,
-  },
-  switchTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  switchSubtitle: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  dangerCard: {
-    borderColor: 'rgba(239, 68, 68, 0.4)',
-    backgroundColor: 'rgba(239, 68, 68, 0.05)',
-  },
-  dangerTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.error,
-  },
-  dangerSubtitle: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 4,
-    marginBottom: 16,
-    lineHeight: 17,
-  },
-  dangerBtn: {
-    width: '100%',
   },
 });

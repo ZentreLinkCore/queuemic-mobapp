@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView } from 'react-native';
+import { TextInput, ScrollView, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
@@ -13,6 +14,8 @@ import { roomApi } from '../api/roomApi';
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateRoom'>;
 
 export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { setAuth, nickname: storedNickname } = useAuthStore();
   const { setCurrentRoom } = useRoomStore();
 
@@ -51,7 +54,11 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
         navigation.replace('HostPlayer', { roomCode: response.data.room.code });
       }
     } catch (err: any) {
-      const msg = err?.message || (typeof err === 'string' ? err : 'Failed to create room. Please check backend connection.');
+      const msg =
+        err?.message ||
+        (typeof err === 'string'
+          ? err
+          : 'Failed to create room. Please check backend connection.');
       setError(msg);
     } finally {
       setLoading(false);
@@ -59,143 +66,121 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <Box flex={1} backgroundColor="mainBackground">
       <HeaderBar title="Host a QueueMic Room" onBack={() => navigation.goBack()} />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <GlassCard style={styles.formCard} highlight>
-          <Text style={styles.sectionTitle}>Room Details</Text>
-          <Text style={styles.sectionSubtitle}>
-            Setup your room name and identify yourself as the Host.
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 36, 40) },
+        ]}
+      >
+        <GlassCard highlight accentColor="primary" padding="xl">
+          <Text variant="h2" marginBottom="xxs">
+            Room Setup
+          </Text>
+          <Text variant="bodyMuted" marginBottom="l">
+            Configure your party room and set your Host nickname.
           </Text>
 
           {error && (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
-            </View>
+            <Box
+              backgroundColor="dangerGlow"
+              borderWidth={1}
+              borderColor="danger"
+              padding="m"
+              borderRadius="m"
+              marginBottom="m"
+            >
+              <Text variant="captionBold" color="dangerLight">
+                {error}
+              </Text>
+            </Box>
           )}
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>QueueMic Room Name</Text>
+          <Box marginBottom="m">
+            <Text variant="bodyBold" marginBottom="s">
+              QueueMic Room Name
+            </Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  color: theme.colors.text,
+                  borderColor: theme.colors.surfaceBorderLight,
+                },
+              ]}
               value={roomName}
               onChangeText={setRoomName}
-              placeholder="e.g. Friday Night QueueMic"
-              placeholderTextColor={colors.textSubtle}
+              placeholder="e.g. Friday Night Karaoke Lounge"
+              placeholderTextColor={theme.colors.textSubtle}
             />
-          </View>
+          </Box>
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Your Nickname (Host)</Text>
+          <Box marginBottom="m">
+            <Text variant="bodyBold" marginBottom="s">
+              Your Host Nickname
+            </Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  color: theme.colors.text,
+                  borderColor: theme.colors.surfaceBorderLight,
+                },
+              ]}
               value={nickname}
               onChangeText={setNickname}
               placeholder="e.g. Alex"
-              placeholderTextColor={colors.textSubtle}
+              placeholderTextColor={theme.colors.textSubtle}
             />
-          </View>
+          </Box>
 
-          <View style={styles.noticeBox}>
-            <Text style={styles.noticeEmoji}>👑</Text>
-            <Text style={styles.noticeText}>
-              As the Host, you will control playback (Play, Pause, Skip, Reorder) and connect this
-              screen to your TV or sound system.
+          <Box
+            flexDirection="row"
+            alignItems="flex-start"
+            backgroundColor="surfaceElevated"
+            borderWidth={1}
+            borderColor="primaryGlow"
+            borderRadius="l"
+            padding="m"
+            marginTop="s"
+            marginBottom="xl"
+          >
+            <Text fontSize={20} marginRight="s">
+              👑
             </Text>
-          </View>
+            <Text variant="caption" color="textMuted" flex={1} lineHeight={18}>
+              As the Host, this device connects to the TV / sound system and controls live video
+              lyrics, queue order, and pause/skip.
+            </Text>
+          </Box>
 
           <NeonButton
             title="Launch QueueMic Room 🚀"
             onPress={handleCreate}
             loading={loading}
             size="lg"
-            style={styles.submitBtn}
+            variant="primary"
           />
         </GlassCard>
       </ScrollView>
-    </View>
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
+  scrollContent: {
     padding: 20,
-  },
-  formCard: {
-    padding: 20,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  sectionSubtitle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 4,
-    marginBottom: 20,
-    lineHeight: 18,
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 8,
+    paddingTop: 24,
   },
   input: {
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderWidth: 1,
-    borderColor: colors.borderLight,
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: colors.text,
     fontSize: 16,
     fontWeight: '600',
-  },
-  errorBox: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderWidth: 1,
-    borderColor: colors.error,
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 16,
-  },
-  errorText: {
-    color: colors.error,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  noticeBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 8,
-    marginBottom: 24,
-  },
-  noticeEmoji: {
-    fontSize: 18,
-    marginRight: 10,
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  submitBtn: {
-    width: '100%',
   },
 });

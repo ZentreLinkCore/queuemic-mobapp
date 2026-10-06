@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { HostVideoPlayer } from '../components/player/HostVideoPlayer';
 import { PlaybackControls } from '../components/player/PlaybackControls';
@@ -29,10 +30,11 @@ import { RoomMember } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HostPlayer'>;
 
-// How often the host re-reports its position while playing (guests also correct drift locally in between)
 const HEARTBEAT_INTERVAL_MS = 4000;
 
 export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { roomCode } = route.params;
   const {
     currentRoom,
@@ -54,7 +56,6 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     setCurrentTime,
     setDuration,
     resetPlayback,
-    togglePlayPause,
     toggleFullscreen,
     setState: setPlaybackState,
   } = usePlaybackStore();
@@ -63,16 +64,13 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   const [seekTarget, setSeekTarget] = useState<number | null>(null);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
 
-  // Keep TV/Host screen awake during playback
   useKeepAwakeHost(true);
   useEchoRoom(roomCode, true);
 
-  // Reset playback timestamp when current playing song changes or is empty
   useEffect(() => {
     resetPlayback();
   }, [currentPlaying?.id]);
 
-  // Allow phone to naturally rotate based on device orientation sensor
   useEffect(() => {
     ScreenOrientation.unlockAsync().catch(() => {});
     return () => {
@@ -80,7 +78,6 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     };
   }, []);
 
-  // Queue, now-playing and the resume position are loaded by useEchoRoom
   useEffect(() => {
     roomApi
       .getRoomMembers(roomCode)
@@ -102,8 +99,6 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       });
   }, [roomCode]);
 
-  // Host playback heartbeat: first report as soon as the video is actually running (guests hold at the
-  // song start until then), then every HEARTBEAT_INTERVAL_MS while playing
   useEffect(() => {
     if (playbackState !== 'playing' || !currentPlaying) return;
     const queueItemId = currentPlaying.id;
@@ -113,7 +108,9 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       if (usePlaybackStore.getState().currentTimeSeconds <= 0) return;
       if (Date.now() - lastSentAt < HEARTBEAT_INTERVAL_MS) return;
       lastSentAt = Date.now();
-      playbackApi.updatePlaybackState(roomCode, 'playing', getLivePlaybackPosition(), queueItemId).catch(() => {});
+      playbackApi
+        .updatePlaybackState(roomCode, 'playing', getLivePlaybackPosition(), queueItemId)
+        .catch(() => {});
     }, 500);
 
     return () => clearInterval(interval);
@@ -125,7 +122,6 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     if (targetMemberForTransfer) {
       setTargetMemberForTransfer(null);
       setMemberListVisible(false);
-      // Transfer to guest room view
       navigation.replace('GuestRoom', { roomCode });
     }
   };
@@ -144,9 +140,11 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   const handleSeek = (seconds: number) => {
     setCurrentTime(seconds);
     setSeekTarget(seconds);
-    playbackApi.updatePlaybackState(roomCode, playbackState, seconds, currentPlaying?.id).catch((err) => {
-      console.warn('⚠️ [Update Seek Error]:', err);
-    });
+    playbackApi
+      .updatePlaybackState(roomCode, playbackState, seconds, currentPlaying?.id)
+      .catch((err) => {
+        console.warn('⚠️ [Update Seek Error]:', err);
+      });
   };
 
   const handleSkip = async () => {
@@ -177,45 +175,92 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <Box flex={1} backgroundColor="mainBackground">
       <StatusBar hidden={isFullscreen} />
       {!isFullscreen && (
         <HeaderBar
           title={currentRoom?.name || 'QueueMic Host'}
           subtitle={`Host TV Control • Code: ${roomCode}`}
           rightAction={
-            <View style={styles.headerActions}>
+            <Box flexDirection="row" alignItems="center" gap="s">
+              {/* QR Code Trigger Pill */}
               <TouchableOpacity
                 onPress={() => setQrModalVisible(true)}
-                style={styles.qrBadge}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
-                <Text style={styles.qrText}>QR 📱</Text>
+                <Box
+                  height={38}
+                  paddingHorizontal="m"
+                  borderRadius="l"
+                  backgroundColor="surfaceElevated"
+                  borderWidth={1.5}
+                  borderColor="secondary"
+                  flexDirection="row"
+                  alignItems="center"
+                  gap="xs"
+                  style={styles.headerBtnShadow}
+                >
+                  <Text color="secondary" fontSize={14} fontWeight="900">
+                    📱 QR
+                  </Text>
+                </Box>
               </TouchableOpacity>
+
+              {/* Members Count Pill */}
               <TouchableOpacity
                 onPress={() => setMemberListVisible(true)}
-                style={styles.membersBadge}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
-                <Text style={styles.membersText}>👥 {members.length}</Text>
+                <Box
+                  height={38}
+                  paddingHorizontal="m"
+                  borderRadius="l"
+                  backgroundColor="surfaceElevated"
+                  borderWidth={1}
+                  borderColor="primaryGlow"
+                  flexDirection="row"
+                  alignItems="center"
+                  gap="xs"
+                  style={styles.headerBtnShadow}
+                >
+                  <Text color="primaryLight" fontSize={12} fontWeight="800">
+                    👥 {members.length}
+                  </Text>
+                </Box>
               </TouchableOpacity>
+
+              {/* Settings Icon Button */}
               <TouchableOpacity
                 onPress={() => navigation.navigate('Settings', { roomCode })}
-                style={styles.settingsBtn}
-                activeOpacity={0.7}
-                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                activeOpacity={0.75}
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
-                <Text style={styles.settingsIcon}>⚙️</Text>
+                <Box
+                  width={38}
+                  height={38}
+                  borderRadius="l"
+                  backgroundColor="surfaceElevated"
+                  borderWidth={1}
+                  borderColor="surfaceBorderLight"
+                  alignItems="center"
+                  justifyContent="center"
+                  style={styles.headerBtnShadow}
+                >
+                  <Text fontSize={16}>⚙️</Text>
+                </Box>
               </TouchableOpacity>
-            </View>
+            </Box>
           }
         />
       )}
 
       {/* Embedded Edge-to-Edge Video Lyrics Player & Controls Deck */}
-      <View style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}>
+      <Box
+        style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}
+        backgroundColor="black"
+      >
         <HostVideoPlayer
           currentSong={currentPlaying}
           playbackState={playbackState}
@@ -251,31 +296,43 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
             isHost={true}
           />
         )}
-      </View>
+      </Box>
 
-      {/* Queue List (Retained in memory with zero remount latency) */}
-      <View style={isFullscreen ? styles.hidden : styles.flex1}>
+      {/* Queue List */}
+      <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
         <FlatList
           data={queue}
           keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.queueContent,
+            { paddingBottom: Math.max(insets.bottom + 36, 48) },
+          ]}
+          showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <View>
-              {/* Up Next Banner */}
+            <Box>
               <NextUpOverlay nextItem={nextSong} />
 
-              <View style={styles.queueHeaderRow}>
-                <View>
-                  <Text style={styles.queueTitle}>Host Queue Management</Text>
-                  <Text style={styles.queueSubtitle}>Move up/down or remove items</Text>
-                </View>
+              <Box
+                flexDirection="row"
+                justifyContent="space-between"
+                alignItems="center"
+                marginTop="l"
+                marginBottom="m"
+              >
+                <Box>
+                  <Text variant="h3">Host Queue Manager</Text>
+                  <Text variant="caption" color="textMuted" marginTop="xxs">
+                    Reorder, skip, or remove songs in queue
+                  </Text>
+                </Box>
                 <NeonButton
                   title="+ Add Song"
                   size="sm"
+                  variant="primary"
                   onPress={() => setIsSearchModalVisible(true)}
                 />
-              </View>
-            </View>
+              </Box>
+            </Box>
           }
           renderItem={({ item, index }) => (
             <QueueItemCard
@@ -289,12 +346,10 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
             />
           )}
           ListEmptyComponent={
-            <EmptyQueueState
-              onSearchPress={() => setIsSearchModalVisible(true)}
-            />
+            <EmptyQueueState onSearchPress={() => setIsSearchModalVisible(true)} />
           }
         />
-      </View>
+      </Box>
 
       {/* Modals */}
       <SongSearchModal
@@ -324,84 +379,28 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
         onConfirm={handleTransferHost}
         onCancel={() => setTargetMemberForTransfer(null)}
       />
-    </View>
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  flex1: {
-    flex: 1,
-  },
   hidden: {
     display: 'none',
   },
   playerWrapperNormal: {
     paddingHorizontal: 0,
     paddingTop: 0,
-    backgroundColor: '#000000',
   },
-  content: {
+  queueContent: {
     padding: 16,
     paddingTop: 8,
     paddingBottom: 40,
   },
-  fullscreenContent: {
-    padding: 0,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  qrBadge: {
-    backgroundColor: 'rgba(6, 182, 212, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.secondary,
-  },
-  qrText: {
-    color: colors.secondary,
-    fontWeight: '800',
-    fontSize: 12,
-  },
-  membersBadge: {
-    backgroundColor: 'rgba(139, 92, 246, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  membersText: {
-    color: colors.primary,
-    fontWeight: '800',
-    fontSize: 12,
-  },
-  settingsBtn: {
-    padding: 6,
-  },
-  settingsIcon: {
-    fontSize: 18,
-  },
-  queueHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 18,
-    marginBottom: 12,
-  },
-  queueTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  queueSubtitle: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
+  headerBtnShadow: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 5,
+    elevation: 3,
   },
 });

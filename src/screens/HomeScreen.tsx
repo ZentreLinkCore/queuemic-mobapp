@@ -1,18 +1,21 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Platform } from 'react-native';
+import { TouchableOpacity, ScrollView, Alert, Platform, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Mic } from 'lucide-react-native';
+import { Box, Text, useTheme } from '../theme';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
 import { roomApi } from '../api/roomApi';
-
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { currentRoom, leaveRoom } = useRoomStore();
   const { role, clearAuth } = useAuthStore();
 
@@ -25,11 +28,13 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           if (!res.success || !res.data || res.data.status !== 'active') {
             console.log(`🧹 [Auto-Clear] Stale room ${currentRoom.code} is inactive. Clearing banner.`);
             leaveRoom();
+            clearAuth();
           }
         })
         .catch(() => {
           console.log(`🧹 [Auto-Clear] Stale room ${currentRoom.code} no longer exists. Clearing banner.`);
           leaveRoom();
+          clearAuth();
         });
     }
   }, [currentRoom?.code]);
@@ -77,296 +82,259 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Top Banner */}
-      <View style={styles.header}>
-        <View style={styles.logoBadge}>
-          <Text style={styles.micEmoji}>🎤</Text>
-        </View>
-        <Text style={styles.title}>QueueMic</Text>
-        <Text style={styles.subtitle}>
-          No passwords. No login. One host screen on the TV, everyone queues from their phone.
-        </Text>
-      </View>
-
-      {/* Active Session Quick-Resume Banner */}
-      {currentRoom && (
-        <View style={styles.activeRoomBanner}>
-          <GlassCard style={styles.activeRoomCard} highlight>
-            <View style={styles.activeRoomHeader}>
-              <View style={styles.activeDot} />
-              <Text style={styles.activeRoomLabel}>ACTIVE ROOM DETECTED</Text>
-              <TouchableOpacity onPress={handleDismissRoom} style={styles.closeActiveBtn}>
-                <Text style={styles.closeActiveText}>✕ Leave</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.activeRoomName}>{currentRoom.name || 'QueueMic Lounge'}</Text>
-            <Text style={styles.activeRoomCode}>
-              Room Code: <Text style={styles.codeHighlight}>{currentRoom.code}</Text> ({role.toUpperCase()})
+    <Box flex={1} backgroundColor="mainBackground">
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top + 16, 36),
+            paddingBottom: Math.max(insets.bottom + 36, 48),
+          },
+        ]}
+      >
+        {/* Top Header Hero */}
+        <Box alignItems="center" marginBottom="xxl" marginTop="xs">
+          <Box
+            width={72}
+            height={72}
+            borderRadius="round"
+            backgroundColor="primaryGlow"
+            borderWidth={1.5}
+            borderColor="primary"
+            alignItems="center"
+            justifyContent="center"
+            marginBottom="m"
+            style={styles.logoShadow}
+          >
+            <Text
+              style={{
+                fontSize: 30,
+                lineHeight: 38,
+                textAlign: 'center',
+                textAlignVertical: 'center',
+                includeFontPadding: false,
+              }}
+            >
+              🎤
             </Text>
-            <NeonButton
-              title="⚡️ Return to Active Room →"
-              onPress={handleResumeRoom}
-              variant="primary"
-              style={styles.resumeBtn}
-            />
-          </GlassCard>
-        </View>
-      )}
+          </Box>
+          <Text variant="h1" letterSpacing={1.5} textAlign="center">
+            QueueMic
+          </Text>
+          <Text
+            variant="bodyMuted"
+            textAlign="center"
+            marginTop="xs"
+            paddingHorizontal="l"
+          >
+            No passwords. No login. One host screen on the TV, everyone queues from their phone.
+          </Text>
+        </Box>
 
-      {/* Main Mode Selection Cards */}
-      <View style={styles.cardsContainer}>
-        {/* Host Mode Card */}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => navigation.navigate('CreateRoom')}
-        >
-          <GlassCard style={styles.actionCard} highlight>
-            <View style={styles.cardHeader}>
-              <View style={[styles.iconBox, { backgroundColor: 'rgba(139, 92, 246, 0.2)' }]}>
-                <Text style={styles.cardIcon}>👑</Text>
-              </View>
-              <View style={styles.tag}>
-                <Text style={styles.tagText}>TV / SOUND HOST</Text>
-              </View>
-            </View>
+        {/* Active Session Quick-Resume Banner */}
+        {currentRoom && (
+          <Box marginBottom="xl">
+            <GlassCard highlight accentColor="success" padding="l">
+              <Box
+                flexDirection="row"
+                alignItems="center"
+                justifyContent="space-between"
+                marginBottom="m"
+              >
+                <Box flexDirection="row" alignItems="center">
+                  <Box
+                    width={10}
+                    height={10}
+                    borderRadius="full"
+                    backgroundColor="success"
+                    marginRight="s"
+                  />
+                  <Text variant="badge" color="success">
+                    ACTIVE ROOM DETECTED
+                  </Text>
+                </Box>
+                <TouchableOpacity onPress={handleDismissRoom} activeOpacity={0.7}>
+                  <Box
+                    backgroundColor="dangerGlow"
+                    paddingHorizontal="s"
+                    paddingVertical="xxs"
+                    borderRadius="s"
+                    borderWidth={1}
+                    borderColor="danger"
+                  >
+                    <Text variant="captionBold" color="dangerLight">
+                      ✕ Leave
+                    </Text>
+                  </Box>
+                </TouchableOpacity>
+              </Box>
 
-            <Text style={styles.cardTitle}>Host a Room</Text>
-            <Text style={styles.cardDesc}>
-              Connect this device to the TV or Bluetooth speaker. Control playback and video lyrics.
-            </Text>
+              <Text variant="h2" marginBottom="xxs">
+                {currentRoom.name || 'QueueMic Lounge'}
+              </Text>
+              <Text variant="bodyMuted" marginBottom="l">
+                Room Code:{' '}
+                <Text color="secondary" fontWeight="800">
+                  {currentRoom.code}
+                </Text>{' '}
+                ({role.toUpperCase()})
+              </Text>
 
-            <NeonButton
-              title="Create QueueMic Room →"
-              onPress={() => navigation.navigate('CreateRoom')}
-              variant="primary"
-              style={styles.cardBtn}
-            />
-          </GlassCard>
-        </TouchableOpacity>
+              <NeonButton
+                title="⚡️ Return to Active Room →"
+                onPress={handleResumeRoom}
+                variant="primary"
+                size="md"
+              />
+            </GlassCard>
+          </Box>
+        )}
 
-        {/* Guest Mode Card */}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => navigation.navigate('JoinRoom')}
-        >
-          <GlassCard style={styles.actionCard}>
-            <View style={styles.cardHeader}>
-              <View style={[styles.iconBox, { backgroundColor: 'rgba(6, 182, 212, 0.2)' }]}>
-                <Text style={styles.cardIcon}>📱</Text>
-              </View>
-              <View style={[styles.tag, { backgroundColor: 'rgba(6, 182, 212, 0.2)' }]}>
-                <Text style={[styles.tagText, { color: colors.secondary }]}>GUEST SINGER</Text>
-              </View>
-            </View>
+        {/* Main Mode Selection Cards */}
+        <Box gap="l" marginBottom="xl">
+          {/* Host Mode Card */}
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={() => navigation.navigate('CreateRoom')}
+          >
+            <GlassCard highlight accentColor="primary" padding="xl">
+              <Box
+                flexDirection="row"
+                justifyContent="space-between"
+                alignItems="center"
+                marginBottom="m"
+              >
+                <Box
+                  width={48}
+                  height={48}
+                  borderRadius="l"
+                  backgroundColor="primaryGlow"
+                  borderWidth={1}
+                  borderColor="primary"
+                  alignItems="center"
+                  justifyContent="center"
+                >
+                  <Text fontSize={24}>👑</Text>
+                </Box>
+                <Box
+                  backgroundColor="primaryGlow"
+                  borderWidth={1}
+                  borderColor="primary"
+                  paddingHorizontal="s"
+                  paddingVertical="xxs"
+                  borderRadius="m"
+                >
+                  <Text variant="badge" color="primaryLight">
+                    TV / SOUND HOST
+                  </Text>
+                </Box>
+              </Box>
 
-            <Text style={styles.cardTitle}>Join a Room</Text>
-            <Text style={styles.cardDesc}>
-              Scan the Host's TV QR code or enter a 6-digit room code to search and queue songs.
-            </Text>
+              <Text variant="h2" marginBottom="xs">
+                Host a Room
+              </Text>
+              <Text variant="bodyMuted" marginBottom="l">
+                Connect this device to the TV or Bluetooth speaker. Control playback and video lyrics.
+              </Text>
 
-            <NeonButton
-              title="Enter Room Code →"
-              onPress={() => navigation.navigate('JoinRoom')}
-              variant="secondary"
-              style={styles.cardBtn}
-            />
-          </GlassCard>
-        </TouchableOpacity>
-      </View>
+              <NeonButton
+                title="Create QueueMic Room →"
+                onPress={() => navigation.navigate('CreateRoom')}
+                variant="primary"
+                size="md"
+              />
+            </GlassCard>
+          </TouchableOpacity>
 
-      {/* Quick Tips */}
-      <GlassCard style={styles.tipsCard}>
-        <Text style={styles.tipsTitle}>💡 How it works</Text>
-        <Text style={styles.tipsBody}>
-          1. Host creates room and opens Player mode on the TV.
-          {'\n'}2. Friends scan the QR code to join from their phones.
-          {'\n'}3. Search any song, pick your nickname, and hit queue!
-        </Text>
-      </GlassCard>
+          {/* Guest Mode Card */}
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={() => navigation.navigate('JoinRoom')}
+          >
+            <GlassCard highlight accentColor="secondary" padding="xl">
+              <Box
+                flexDirection="row"
+                justifyContent="space-between"
+                alignItems="center"
+                marginBottom="m"
+              >
+                <Box
+                  width={48}
+                  height={48}
+                  borderRadius="l"
+                  backgroundColor="secondaryGlow"
+                  borderWidth={1}
+                  borderColor="secondary"
+                  alignItems="center"
+                  justifyContent="center"
+                >
+                  <Text fontSize={24}>📱</Text>
+                </Box>
+                <Box
+                  backgroundColor="secondaryGlow"
+                  borderWidth={1}
+                  borderColor="secondary"
+                  paddingHorizontal="s"
+                  paddingVertical="xxs"
+                  borderRadius="m"
+                >
+                  <Text variant="badge" color="secondary">
+                    GUEST SINGER
+                  </Text>
+                </Box>
+              </Box>
 
-      {/* Brand Footer */}
-      <View style={styles.brandFooter}>
-        <Text style={styles.brandFooterText}>POWERED BY ZENTRELINK CORE</Text>
-      </View>
-    </ScrollView>
+              <Text variant="h2" marginBottom="xs">
+                Join a Room
+              </Text>
+              <Text variant="bodyMuted" marginBottom="l">
+                Scan the Host's TV QR code or enter a 6-digit room code to search and queue songs.
+              </Text>
+
+              <NeonButton
+                title="Enter Room Code →"
+                onPress={() => navigation.navigate('JoinRoom')}
+                variant="secondary"
+                size="md"
+              />
+            </GlassCard>
+          </TouchableOpacity>
+        </Box>
+
+        {/* Quick Tips */}
+        <GlassCard padding="l" marginBottom="l">
+          <Text variant="bodyBold" color="accent" marginBottom="xs">
+            💡 How it works
+          </Text>
+          <Text variant="caption" color="textMuted" lineHeight={20}>
+            1. Host creates room and opens Player mode on the TV.{'\n'}
+            2. Friends scan the QR code to join from their phones.{'\n'}
+            3. Search any song, pick your nickname, and hit queue!
+          </Text>
+        </GlassCard>
+
+        {/* Brand Footer */}
+        <Box alignItems="center" justifyContent="center" paddingVertical="l">
+          <Text variant="badge" color="textSubtle" letterSpacing={2}>
+            POWERED BY QUEUEMIC CORE
+          </Text>
+        </Box>
+      </ScrollView>
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
+  scrollContent: {
     padding: 20,
     paddingTop: 48,
     paddingBottom: 40,
   },
-  header: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  logoBadge: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(139, 92, 246, 0.25)',
-    borderWidth: 1,
-    borderColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  micEmoji: {
-    fontSize: 28,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: colors.text,
-    letterSpacing: 2,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: 8,
-    lineHeight: 18,
-    maxWidth: 320,
-  },
-  cardsContainer: {
-    gap: 18,
-    marginBottom: 24,
-  },
-  actionCard: {
-    padding: 20,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  iconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardIcon: {
-    fontSize: 24,
-  },
-  tag: {
-    backgroundColor: 'rgba(139, 92, 246, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  tagText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: colors.primary,
-    letterSpacing: 1,
-  },
-  cardTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 6,
-  },
-  cardDesc: {
-    fontSize: 13,
-    color: colors.textMuted,
-    lineHeight: 19,
-    marginBottom: 18,
-  },
-  cardBtn: {
-    width: '100%',
-  },
-  tipsCard: {
-    padding: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-  },
-  tipsTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.accent,
-    marginBottom: 6,
-  },
-  tipsBody: {
-    fontSize: 12,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  activeRoomBanner: {
-    marginBottom: 20,
-  },
-  activeRoomCard: {
-    padding: 16,
-    borderWidth: 1.5,
-    borderColor: 'rgba(16, 185, 129, 0.5)',
-  },
-  activeRoomHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  activeDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.success,
-    marginRight: 8,
-  },
-  activeRoomLabel: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: colors.success,
-    letterSpacing: 1,
-    flex: 1,
-  },
-  closeActiveBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: 'rgba(239, 68, 68, 0.2)',
-  },
-  closeActiveText: {
-    color: '#F87171',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  activeRoomName: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    marginBottom: 4,
-  },
-  activeRoomCode: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginBottom: 14,
-  },
-  codeHighlight: {
-    color: colors.secondary,
-    fontWeight: '800',
-  },
-  resumeBtn: {
-    width: '100%',
-  },
-  brandFooter: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 18,
-    marginTop: 8,
-  },
-  brandFooterText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.textSubtle,
-    letterSpacing: 1.5,
+  logoShadow: {
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
   },
 });

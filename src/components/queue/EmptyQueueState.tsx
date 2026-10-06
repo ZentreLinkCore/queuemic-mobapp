@@ -1,6 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { colors } from '../../theme/colors';
+import { Box, Text } from '../../theme';
 import { NeonButton } from '../common/NeonButton';
 
 interface EmptyQueueStateProps {
@@ -9,46 +8,50 @@ interface EmptyQueueStateProps {
 
 export const EmptyQueueState: React.FC<EmptyQueueStateProps> = ({ onSearchPress }) => {
   return (
-    <View style={styles.container}>
-      <Text style={styles.icon}>🎙️</Text>
-      <Text style={styles.title}>The Stage is Empty!</Text>
-      <Text style={styles.description}>
-        Be the first to queue your favorite song. Search from thousands of karaoke hits.
+    <Box
+      alignItems="center"
+      justifyContent="center"
+      paddingVertical="huge"
+      paddingHorizontal="xl"
+      backgroundColor="glass"
+      borderRadius="xxl"
+      borderWidth={1}
+      borderColor="surfaceBorder"
+      borderStyle="dashed"
+      marginVertical="l"
+    >
+      <Box
+        width={72}
+        height={72}
+        borderRadius="full"
+        backgroundColor="surfaceElevated"
+        borderWidth={1}
+        borderColor="primaryGlow"
+        alignItems="center"
+        justifyContent="center"
+        marginBottom="m"
+      >
+        <Text fontSize={36}>🎙️</Text>
+      </Box>
+
+      <Text variant="h3" marginBottom="xs" textAlign="center">
+        The Stage is Empty!
       </Text>
+      <Text
+        variant="bodyMuted"
+        textAlign="center"
+        marginBottom="l"
+        paddingHorizontal="m"
+      >
+        Be the first to queue your favorite song. Search from millions of karaoke hits.
+      </Text>
+
       <NeonButton
-        title="+ Add Songs to Queue"
+        title="⚡️ Search & Add Song"
         onPress={onSearchPress}
-        style={styles.button}
+        variant="primary"
+        size="md"
       />
-    </View>
+    </Box>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    paddingHorizontal: 20,
-  },
-  icon: {
-    fontSize: 54,
-    marginBottom: 12,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 6,
-  },
-  description: {
-    fontSize: 14,
-    color: colors.textMuted,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  button: {
-    paddingHorizontal: 24,
-  },
-});

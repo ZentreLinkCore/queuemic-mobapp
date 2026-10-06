@@ -1,7 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../../theme/colors';
+import { ChevronLeft } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { Box, Text, useTheme } from '../../theme';
 
 interface HeaderBarProps {
   title: string;
@@ -16,89 +18,89 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onBack,
   rightAction,
 }) => {
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
 
+  const handleBackPress = () => {
+    try {
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+    } catch {}
+    onBack?.();
+  };
+
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top + 6, 16) }]}>
-      <View style={styles.left}>
+    <Box
+      flexDirection="row"
+      alignItems="center"
+      justifyContent="space-between"
+      paddingHorizontal="l"
+      paddingBottom="m"
+      borderBottomWidth={1}
+      borderBottomColor="surfaceBorder"
+      backgroundColor="mainBackground"
+      style={{
+        paddingTop: Math.max(insets.top + 6, 16),
+        zIndex: 100,
+        elevation: 10,
+      }}
+    >
+      <Box flex={1} flexDirection="row" alignItems="center" marginRight="m">
         {onBack && (
           <TouchableOpacity
-            onPress={onBack}
-            style={styles.backButton}
+            onPress={handleBackPress}
             activeOpacity={0.7}
-            hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={styles.backTouch}
           >
-            <Text style={styles.backArrow}>←</Text>
+            <Box
+              marginRight="m"
+              width={38}
+              height={38}
+              borderRadius="l"
+              backgroundColor="surfaceElevated"
+              borderWidth={1}
+              borderColor="surfaceBorderLight"
+              justifyContent="center"
+              alignItems="center"
+              style={styles.btnShadow}
+            >
+              <ChevronLeft size={20} color={theme.colors.text} strokeWidth={2.5} />
+            </Box>
           </TouchableOpacity>
         )}
-        <View style={styles.titleWrapper}>
-          <Text style={styles.title} numberOfLines={1}>
+        <Box flex={1} justifyContent="center">
+          <Text variant="h3" numberOfLines={1} letterSpacing={-0.3}>
             {title}
           </Text>
           {subtitle && (
-            <Text style={styles.subtitle} numberOfLines={1}>
+            <Text variant="caption" numberOfLines={1} marginTop="xxs">
               {subtitle}
             </Text>
           )}
-        </View>
-      </View>
-      {rightAction && <View style={styles.right}>{rightAction}</View>}
-    </View>
+        </Box>
+      </Box>
+
+      {rightAction && (
+        <Box flexDirection="row" alignItems="center" gap="s" flexShrink={0}>
+          {rightAction}
+        </Box>
+      )}
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.background,
-    zIndex: 100,
-    elevation: 10,
-  },
-  left: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  backButton: {
-    marginRight: 10,
-    padding: 8,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  backTouch: {
     justifyContent: 'center',
     alignItems: 'center',
   },
-  backArrow: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: '800',
-    lineHeight: 22,
-  },
-  titleWrapper: {
-    flex: 1,
-  },
-  title: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  subtitle: {
-    color: colors.textMuted,
-    fontSize: 12,
-    marginTop: 2,
-    fontWeight: '500',
-  },
-  right: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 0,
-    zIndex: 110,
+  btnShadow: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
   },
 });

@@ -2,12 +2,25 @@ import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from '@shopify/restyle';
+import { theme } from './src/theme';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationRef } from './src/navigation/navigationRef';
 
 const queryClient = new QueryClient();
+
+const navTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: '#0D0E15',
+    card: '#0D0E15',
+    border: 'rgba(255, 255, 255, 0.08)',
+    text: '#F8FAFC',
+  },
+};
 
 class GlobalErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: any }> {
   constructor(props: any) {
@@ -50,18 +63,22 @@ class GlobalErrorBoundary extends React.Component<{ children: React.ReactNode },
 }
 
 export default function App() {
-  console.log('📱 [App Component Rendering] Mounting Root Providers...');
+  console.log('📱 [App Component Rendering] Mounting Root Providers with Restyle Theme...');
   return (
-    <GlobalErrorBoundary>
-      <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <NavigationContainer ref={navigationRef}>
-            <StatusBar style="light" />
-            <RootNavigator />
-          </NavigationContainer>
-        </QueryClientProvider>
-      </SafeAreaProvider>
-    </GlobalErrorBoundary>
+    <View style={{ flex: 1, backgroundColor: '#0D0E15' }}>
+      <GlobalErrorBoundary>
+        <ThemeProvider theme={theme}>
+          <SafeAreaProvider style={{ flex: 1, backgroundColor: '#0D0E15' }}>
+            <QueryClientProvider client={queryClient}>
+              <NavigationContainer theme={navTheme} ref={navigationRef}>
+                <StatusBar style="light" />
+                <RootNavigator />
+              </NavigationContainer>
+            </QueryClientProvider>
+          </SafeAreaProvider>
+        </ThemeProvider>
+      </GlobalErrorBoundary>
+    </View>
   );
 }
 

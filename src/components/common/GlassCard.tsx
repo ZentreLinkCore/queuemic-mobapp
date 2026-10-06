@@ -1,52 +1,55 @@
 import React from 'react';
-import { View, StyleSheet, ViewStyle, StyleProp } from 'react-native';
-import { colors } from '../../theme/colors';
+import { ViewStyle, StyleProp, Platform } from 'react-native';
+import { Box, useTheme, Theme } from '../../theme';
+import { BoxProps } from '@shopify/restyle';
 
-interface GlassCardProps {
+interface GlassCardProps extends BoxProps<Theme> {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   highlight?: boolean;
+  accentColor?: keyof Theme['colors'];
 }
 
-export const GlassCard: React.FC<GlassCardProps> = ({ children, style, highlight }) => {
+export const GlassCard: React.FC<GlassCardProps> = ({
+  children,
+  style,
+  highlight = false,
+  accentColor = 'primary',
+  ...rest
+}) => {
+  const theme = useTheme();
+
   return (
-    <View
+    <Box
+      backgroundColor="surfaceElevated"
+      borderRadius="xl"
+      borderWidth={highlight ? 1.5 : 1}
+      borderColor={highlight ? accentColor : 'surfaceBorder'}
+      padding="l"
+      position="relative"
+      overflow="hidden"
       style={[
-        styles.card,
-        highlight && styles.highlight,
+        highlight &&
+          Platform.OS === 'ios' && {
+            shadowColor: theme.colors[accentColor] as string,
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.2,
+            shadowRadius: 10,
+          },
         style,
       ]}
+      {...rest}
     >
-      <View style={styles.shine} />
+      {/* Top Subtle Highlight Reflection Line */}
+      <Box
+        position="absolute"
+        top={0}
+        left={0}
+        right={0}
+        height={1}
+        backgroundColor="glassHighlight"
+      />
       {children}
-    </View>
+    </Box>
   );
 };
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.glassBackground,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 16,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  highlight: {
-    borderColor: colors.borderHighlight,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  shine: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: colors.glassHighlight,
-  },
-});

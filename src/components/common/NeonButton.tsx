@@ -1,19 +1,19 @@
 import React from 'react';
 import {
-  Text,
-  StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   ViewStyle,
   StyleProp,
-  View,
+  StyleSheet,
+  Platform,
 } from 'react-native';
-import { colors } from '../../theme/colors';
+import * as Haptics from 'expo-haptics';
+import { Box, Text, useTheme, Theme } from '../../theme';
 
 interface NeonButtonProps {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'accent' | 'danger' | 'ghost' | 'glass';
   size?: 'sm' | 'md' | 'lg';
   icon?: React.ReactNode;
   loading?: boolean;
@@ -31,130 +31,163 @@ export const NeonButton: React.FC<NeonButtonProps> = ({
   disabled = false,
   style,
 }) => {
-  const getContainerStyle = () => {
+  const theme = useTheme();
+
+  const handlePress = () => {
+    if (disabled || loading) return;
+    try {
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+    } catch {}
+    onPress();
+  };
+
+  const getBgColor = (): keyof Theme['colors'] => {
     switch (variant) {
       case 'secondary':
-        return styles.secondaryContainer;
+        return 'secondary';
+      case 'accent':
+        return 'accent';
       case 'danger':
-        return styles.dangerContainer;
+        return 'danger';
       case 'ghost':
-        return styles.ghostContainer;
+        return 'surfaceElevated';
+      case 'glass':
+        return 'glass';
       default:
-        return styles.primaryContainer;
+        return 'primary';
     }
   };
 
-  const getTextColor = () => {
+  const getTextColor = (): keyof Theme['colors'] => {
     switch (variant) {
       case 'ghost':
-        return colors.text;
+        return 'text';
       case 'secondary':
-        return '#0A0A0F';
+        return 'textInverse';
       default:
-        return '#FFFFFF';
+        return 'white';
+    }
+  };
+
+  const getBorderColor = (): keyof Theme['colors'] => {
+    switch (variant) {
+      case 'ghost':
+        return 'surfaceBorderLight';
+      case 'glass':
+        return 'surfaceBorder';
+      default:
+        return 'transparent';
+    }
+  };
+
+  const getShadowColor = (): string => {
+    switch (variant) {
+      case 'secondary':
+        return theme.colors.secondary;
+      case 'accent':
+        return theme.colors.accent;
+      case 'danger':
+        return theme.colors.danger;
+      case 'ghost':
+      case 'glass':
+        return '#000000';
+      default:
+        return theme.colors.primary;
+    }
+  };
+
+  const getPaddingVertical = () => {
+    switch (size) {
+      case 'sm':
+        return 's';
+      case 'lg':
+        return 'l';
+      default:
+        return 'm';
+    }
+  };
+
+  const getPaddingHorizontal = () => {
+    switch (size) {
+      case 'sm':
+        return 'm';
+      case 'lg':
+        return 'xl';
+      default:
+        return 'l';
+    }
+  };
+
+  const getTextVariant = () => {
+    switch (size) {
+      case 'sm':
+        return 'captionBold';
+      case 'lg':
+        return 'button';
+      default:
+        return 'bodyBold';
     }
   };
 
   return (
     <TouchableOpacity
-      activeOpacity={0.8}
-      onPress={onPress}
+      activeOpacity={0.82}
+      onPress={handlePress}
       disabled={disabled || loading}
       style={[
-        styles.base,
-        getContainerStyle(),
-        styles[size],
+        styles.touchable,
         (disabled || loading) && styles.disabled,
+        variant !== 'ghost' && {
+          shadowColor: getShadowColor(),
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: disabled ? 0 : 0.25,
+          shadowRadius: 8,
+          elevation: 4,
+        },
         style,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={getTextColor()} size="small" />
-      ) : (
-        <View style={styles.content}>
-          {icon && <View style={styles.iconContainer}>{icon}</View>}
-          <Text style={[styles.text, styles[`${size}Text`], { color: getTextColor() }]}>
-            {title}
-          </Text>
-        </View>
-      )}
+      <Box
+        backgroundColor={getBgColor()}
+        borderRadius="l"
+        borderWidth={variant === 'ghost' || variant === 'glass' ? 1 : 0}
+        borderColor={getBorderColor()}
+        flexDirection="row"
+        alignItems="center"
+        justifyContent="center"
+        paddingVertical={getPaddingVertical()}
+        paddingHorizontal={getPaddingHorizontal()}
+      >
+        {loading ? (
+          <ActivityIndicator
+            color={theme.colors[getTextColor()]}
+            size="small"
+          />
+        ) : (
+          <>
+            {icon && <Box marginRight="s">{icon}</Box>}
+            <Text
+              variant={getTextVariant()}
+              color={getTextColor()}
+              letterSpacing={0.3}
+            >
+              {title}
+            </Text>
+          </>
+        )}
+      </Box>
     </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
-  base: {
+  touchable: {
     borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  content: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconContainer: {
-    marginRight: 8,
-  },
-  primaryContainer: {
-    backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 5,
-  },
-  secondaryContainer: {
-    backgroundColor: colors.secondary,
-    shadowColor: colors.secondary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 5,
-  },
-  dangerContainer: {
-    backgroundColor: colors.error,
-    shadowColor: colors.error,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 5,
-  },
-  ghostContainer: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-  },
-  sm: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-  },
-  md: {
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 16,
-  },
-  lg: {
-    paddingVertical: 18,
-    paddingHorizontal: 24,
-    borderRadius: 18,
-  },
-  text: {
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  smText: {
-    fontSize: 13,
-  },
-  mdText: {
-    fontSize: 16,
-  },
-  lgText: {
-    fontSize: 18,
+    overflow: 'hidden',
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.45,
   },
 });

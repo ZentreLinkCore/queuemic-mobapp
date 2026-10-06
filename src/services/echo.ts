@@ -30,11 +30,11 @@ export function getEcho(): any {
   if (echoInstance) return echoInstance;
 
   try {
-    const appKey = process.env.EXPO_PUBLIC_REVERB_APP_KEY || '2n9ub0vuljc3wvqv0tgl';
+    const appKey = process.env.EXPO_PUBLIC_REVERB_APP_KEY || 'hspbysq06uer8o1okops';
     
     // 1. Explicit Reverb Host / URL takes highest precedence
     let wsHost = process.env.EXPO_PUBLIC_REVERB_HOST || '';
-    let wsPort = Number(process.env.EXPO_PUBLIC_REVERB_PORT || '8082');
+    let wsPort = Number(process.env.EXPO_PUBLIC_REVERB_PORT || '8080');
     let forceTLS = false;
 
     if (process.env.EXPO_PUBLIC_REVERB_HOST) {
@@ -46,12 +46,12 @@ export function getEcho(): any {
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
       // On Web browser, connect directly to local Reverb instance
       wsHost = window.location.hostname || 'localhost';
-      wsPort = 8082;
+      wsPort = 8080;
       forceTLS = false;
     } else {
-      // Default to LAN IP or local IP for Reverb on port 8082
-      wsHost = '192.168.5.78';
-      wsPort = 8082;
+      // Default to LAN IP or local IP for Reverb on port 8080
+      wsHost = '10.177.37.191';
+      wsPort = 8080;
       forceTLS = false;
     }
 

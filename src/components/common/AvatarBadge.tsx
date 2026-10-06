@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { Box, Text } from '../../theme';
 import { getInitials } from '../../utils/formatting';
 import { MemberRole } from '../../types';
 
@@ -20,52 +21,57 @@ export const AvatarBadge: React.FC<AvatarBadgeProps> = ({
   const isHost = role === 'host';
 
   return (
-    <View style={[styles.wrapper, { width: size, height: size }]}>
-      <View
-        style={[
-          styles.container,
-          {
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            backgroundColor: color,
-            borderColor: isHost ? '#F59E0B' : 'rgba(255, 255, 255, 0.2)',
-            borderWidth: isHost ? 2 : 1,
-          },
-        ]}
+    <Box position="relative" width={size} height={size}>
+      <Box
+        width={size}
+        height={size}
+        borderRadius="full"
+        alignItems="center"
+        justifyContent="center"
+        style={{
+          backgroundColor: color,
+          borderColor: isHost ? '#F59E0B' : 'rgba(255, 255, 255, 0.25)',
+          borderWidth: isHost ? 2 : 1,
+          shadowColor: isHost ? '#F59E0B' : color,
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.3,
+          shadowRadius: 6,
+          elevation: 3,
+        }}
       >
-        <Text style={[styles.text, { fontSize: size * 0.4 }]}>{initials}</Text>
-      </View>
+        <Text
+          color="white"
+          fontWeight="800"
+          style={{ fontSize: size * 0.4 }}
+        >
+          {initials}
+        </Text>
+      </Box>
       {isHost && (
-        <View style={styles.hostBadge}>
-          <Text style={styles.crownText}>👑</Text>
-        </View>
+        <Box
+          position="absolute"
+          top={-4}
+          right={-4}
+          backgroundColor="surfaceHighlight"
+          borderWidth={1}
+          borderColor="accent"
+          borderRadius="s"
+          paddingHorizontal="xxs"
+          style={styles.crownShadow}
+        >
+          <Text style={{ fontSize: 10 }}>👑</Text>
+        </Box>
       )}
-    </View>
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  wrapper: {
-    position: 'relative',
-  },
-  container: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  text: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  hostBadge: {
-    position: 'absolute',
-    top: -6,
-    right: -6,
-    backgroundColor: '#1E1B4B',
-    borderRadius: 8,
-    paddingHorizontal: 2,
-  },
-  crownText: {
-    fontSize: 10,
+  crownShadow: {
+    shadowColor: '#F59E0B',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.5,
+    shadowRadius: 3,
+    elevation: 4,
   },
 });

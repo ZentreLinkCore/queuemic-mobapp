@@ -19,7 +19,9 @@ export const RootNavigator: React.FC = () => {
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
-        contentStyle: { backgroundColor: '#0A0A0F' },
+        contentStyle: { backgroundColor: '#0D0E15' },
+        navigationBarColor: '#0D0E15',
+        statusBarStyle: 'light',
       }}
     >
       <Stack.Screen name="Splash" component={SplashScreen} />
@@ -28,16 +30,8 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen name="JoinRoom" component={JoinRoomScreen} />
       <Stack.Screen name="GuestRoom" component={GuestRoomScreen} />
       <Stack.Screen name="HostPlayer" component={HostPlayerScreen} />
-      <Stack.Screen
-        name="SongSearch"
-        component={SongSearchScreen}
-        options={{ animation: 'slide_from_bottom' }}
-      />
-      <Stack.Screen
-        name="Settings"
-        component={SettingsScreen}
-        options={{ animation: 'slide_from_bottom' }}
-      />
+      <Stack.Screen name="SongSearch" component={SongSearchScreen} />
+      <Stack.Screen name="Settings" component={SettingsScreen} />
     </Stack.Navigator>
   );
 };

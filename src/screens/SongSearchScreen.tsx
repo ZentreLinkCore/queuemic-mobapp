@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Alert, Platform } from 'react-native';
+import { FlatList, TouchableOpacity, ScrollView, Alert, Platform, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { colors } from '../theme/colors';
+import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { SearchInput } from '../components/search/SearchInput';
 import { SongSearchResultItem } from '../components/search/SongSearchResultItem';
@@ -34,6 +35,8 @@ const CATEGORIES: CategoryItem[] = [
 ];
 
 export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { roomCode } = route.params;
   const { nickname } = useAuthStore();
   const { queue, addToQueue } = useQueueStore();
@@ -71,8 +74,6 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
     const singer = singerName || nickname || 'Singer';
     setSelectedSong(null);
 
-    // Save to backend API. No local-only fallback: a song the server never got would show on this
-    // phone but never reach the host, which looks exactly like "guests can't queue".
     try {
       const res = await queueApi.addToQueue(roomCode, {
         songId: selectedSong.id,
@@ -84,7 +85,8 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
       navigation.goBack();
     } catch (err: any) {
       console.warn('⚠️ [Queue API Error]:', err);
-      const message = err?.message || 'Could not add the song. Check your connection and try again.';
+      const message =
+        err?.message || 'Could not add the song. Check your connection and try again.';
       if (Platform.OS === 'web') {
         window.alert(message);
       } else {
@@ -94,14 +96,14 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <Box flex={1} backgroundColor="mainBackground">
       <HeaderBar
         title="Search Karaoke Catalog"
         subtitle={`Room: ${roomCode}`}
         onBack={() => navigation.goBack()}
       />
 
-      <View style={styles.content}>
+      <Box flex={1} padding="m">
         <SearchInput
           value={query}
           onChangeText={(text) => {
@@ -115,8 +117,8 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
           placeholder="Search by song name or artist..."
         />
 
-        {/* Sleek Category Tabs */}
-        <View style={styles.categoryWrapper}>
+        {/* Sleek Category Filter Chips */}
+        <Box marginVertical="s">
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -131,27 +133,48 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
                     setActiveCategoryId(cat.id);
                     setQuery(cat.query);
                   }}
-                  style={[styles.catPill, isActive && styles.activeCatPill]}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.catIcon}>{cat.icon}</Text>
-                  <Text style={[styles.catText, isActive && styles.activeCatText]}>{cat.label}</Text>
+                  <Box
+                    flexDirection="row"
+                    alignItems="center"
+                    backgroundColor={isActive ? 'surfaceElevated' : 'glass'}
+                    borderWidth={1}
+                    borderColor={isActive ? 'primary' : 'surfaceBorderLight'}
+                    paddingHorizontal="m"
+                    paddingVertical="s"
+                    borderRadius="full"
+                    gap="xs"
+                    style={isActive ? styles.activePillGlow : undefined}
+                  >
+                    <Text fontSize={13}>{cat.icon}</Text>
+                    <Text
+                      variant={isActive ? 'captionBold' : 'caption'}
+                      color={isActive ? 'white' : 'textMuted'}
+                    >
+                      {cat.label}
+                    </Text>
+                  </Box>
                 </TouchableOpacity>
               );
             })}
           </ScrollView>
-        </View>
+        </Box>
 
-        <View style={styles.resultsHeader}>
-          <Text style={styles.resultsCount}>
+        <Box marginBottom="s" marginTop="xs">
+          <Text variant="caption" color="textSubtle">
             {loading ? 'Searching catalog...' : `${results.length} songs available`}
           </Text>
-        </View>
+        </Box>
 
         <FlatList
           data={results}
           keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: Math.max(insets.bottom + 36, 40) },
+          ]}
           renderItem={({ item }) => {
             const isQueued = queue.some((q) => q.songId === item.id);
             return (
@@ -163,7 +186,7 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
             );
           }}
         />
-      </View>
+      </Box>
 
       {/* Add Singer Nickname Confirmation Modal */}
       <AddSingerModal
@@ -173,66 +196,20 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
         onConfirm={handleConfirmAddQueue}
         onCancel={() => setSelectedSong(null)}
       />
-    </View>
+    </Box>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    flex: 1,
-    padding: 16,
-  },
-  categoryWrapper: {
-    marginVertical: 12,
-  },
   categories: {
     gap: 8,
     paddingHorizontal: 2,
   },
-  catPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    gap: 6,
-  },
-  activeCatPill: {
-    backgroundColor: 'rgba(139, 92, 246, 0.25)',
-    borderColor: colors.primary,
-    shadowColor: colors.primary,
+  activePillGlow: {
+    shadowColor: '#8B5CF6',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.45,
     shadowRadius: 8,
-    elevation: 4,
-  },
-  catIcon: {
-    fontSize: 13,
-  },
-  catText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
-  activeCatText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-  },
-  resultsHeader: {
-    marginBottom: 10,
-    marginTop: 2,
-  },
-  resultsCount: {
-    fontSize: 12,
-    color: colors.textSubtle,
-    fontWeight: '600',
   },
   list: {
     paddingBottom: 24,

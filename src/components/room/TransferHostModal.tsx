@@ -1,6 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, Modal } from 'react-native';
-import { colors } from '../../theme/colors';
+import { Modal, StyleSheet } from 'react-native';
+import { Box, Text } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { NeonButton } from '../common/NeonButton';
 import { RoomMember } from '../../types';
@@ -22,86 +22,64 @@ export const TransferHostModal: React.FC<TransferHostModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <GlassCard style={styles.card} highlight>
-          <Text style={styles.crown}>👑</Text>
-          <Text style={styles.title}>Transfer Host Controls?</Text>
-          <Text style={styles.description}>
-            Are you sure you want to transfer room playback and queue authority to{' '}
-            <Text style={styles.targetName}>{targetMember.nickname}</Text>?
+      <Box flex={1} style={styles.overlay} justifyContent="center" alignItems="center" padding="xl">
+        <GlassCard highlight accentColor="accent" style={styles.card} padding="xl">
+          <Box
+            width={60}
+            height={60}
+            borderRadius="round"
+            backgroundColor="surfaceElevated"
+            borderWidth={1}
+            borderColor="accentGlow"
+            alignItems="center"
+            justifyContent="center"
+            marginBottom="m"
+          >
+            <Text fontSize={32}>👑</Text>
+          </Box>
+          <Text variant="h2" textAlign="center" marginBottom="s">
+            Transfer Host Controls?
           </Text>
-          <Text style={styles.warning}>
+          <Text variant="bodyMuted" textAlign="center" marginBottom="s">
+            Are you sure you want to transfer room playback and queue authority to{' '}
+            <Text color="secondary" fontWeight="800">
+              {targetMember.nickname}
+            </Text>
+            ?
+          </Text>
+          <Text variant="caption" color="warning" textAlign="center" marginBottom="xl">
             You will become a regular guest and will no longer control TV video playback.
           </Text>
 
-          <View style={styles.actions}>
-            <NeonButton
-              title="Cancel"
-              variant="ghost"
-              onPress={onCancel}
-              style={styles.actionBtn}
-            />
-            <NeonButton
-              title="Yes, Transfer"
-              variant="primary"
-              onPress={onConfirm}
-              style={styles.actionBtn}
-            />
-          </View>
+          <Box flexDirection="row" width="100%" gap="m">
+            <Box flex={1}>
+              <NeonButton
+                title="Cancel"
+                variant="ghost"
+                onPress={onCancel}
+              />
+            </Box>
+            <Box flex={1}>
+              <NeonButton
+                title="Yes, Transfer"
+                variant="primary"
+                onPress={onConfirm}
+              />
+            </Box>
+          </Box>
         </GlassCard>
-      </View>
+      </Box>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
     backgroundColor: 'rgba(5, 5, 10, 0.85)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
   },
   card: {
     width: '100%',
     maxWidth: 360,
     alignItems: 'center',
-    padding: 24,
-  },
-  crown: {
-    fontSize: 42,
-    marginBottom: 12,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-  description: {
-    fontSize: 14,
-    color: colors.textMuted,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  targetName: {
-    color: colors.secondary,
-    fontWeight: '800',
-  },
-  warning: {
-    fontSize: 12,
-    color: colors.warning,
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  actions: {
-    flexDirection: 'row',
-    width: '100%',
-    gap: 12,
-  },
-  actionBtn: {
-    flex: 1,
   },
 });

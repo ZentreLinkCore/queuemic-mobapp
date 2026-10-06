@@ -1,17 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import {
   Modal,
-  View,
-  Text,
-  StyleSheet,
   FlatList,
   TouchableOpacity,
   ScrollView,
   Alert,
   Platform,
+  StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '../../theme/colors';
+import { Box, Text, useTheme } from '../../theme';
 import { SearchInput } from './SearchInput';
 import { SongSearchResultItem } from './SongSearchResultItem';
 import { AddSingerModal } from './AddSingerModal';
@@ -50,6 +48,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
   roomCode,
   onClose,
 }) => {
+  const theme = useTheme();
   const { nickname } = useAuthStore();
   const { queue, addToQueue } = useQueueStore();
 
@@ -87,7 +86,6 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     const singer = singerName || nickname || 'Singer';
     setSelectedSong(null);
 
-    // No local-only fallback: a song the server never got would show here but never reach the room
     try {
       const res = await queueApi.addToQueue(roomCode, {
         songId: selectedSong.id,
@@ -99,7 +97,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
       onClose();
     } catch (err: any) {
       console.warn('⚠️ [Queue API Error]:', err);
-      const message = err?.message || 'Could not add the song. Check your connection and try again.';
+      const message =
+        err?.message || 'Could not add the song. Check your connection and try again.';
       if (Platform.OS === 'web') {
         window.alert(message);
       } else {
@@ -116,24 +115,44 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <View style={styles.headerTitleRow}>
-            <View>
-              <Text style={styles.headerTitle}>Search Karaoke Catalog</Text>
-              <Text style={styles.headerSubtitle}>Add to Party Queue • Room: {roomCode}</Text>
-            </View>
+        <Box
+          paddingHorizontal="l"
+          paddingTop="m"
+          paddingBottom="m"
+          borderBottomWidth={1}
+          borderBottomColor="surfaceBorder"
+        >
+          <Box flexDirection="row" justifyContent="space-between" alignItems="center">
+            <Box>
+              <Text variant="h3">Search Karaoke Catalog</Text>
+              <Text variant="caption" color="textMuted" marginTop="xxs">
+                Add to Party Queue • Room: {roomCode}
+              </Text>
+            </Box>
             <TouchableOpacity
               onPress={onClose}
-              style={styles.closeBtn}
               activeOpacity={0.7}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             >
-              <Text style={styles.closeText}>✕</Text>
+              <Box
+                width={32}
+                height={32}
+                borderRadius="full"
+                backgroundColor="surfaceElevated"
+                borderWidth={1}
+                borderColor="surfaceBorderLight"
+                alignItems="center"
+                justifyContent="center"
+              >
+                <Text color="text" fontSize={13} fontWeight="800">
+                  ✕
+                </Text>
+              </Box>
             </TouchableOpacity>
-          </View>
-        </View>
+          </Box>
+        </Box>
 
-        <View style={styles.content}>
+        <Box flex={1} padding="m">
           <SearchInput
             value={query}
             onChangeText={(text) => {
@@ -147,8 +166,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
             placeholder="Search by song name or artist..."
           />
 
-          {/* Sleek Category Tabs */}
-          <View style={styles.categoryWrapper}>
+          {/* Sleek Category Filter Chips */}
+          <Box marginVertical="s">
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -163,26 +182,44 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                       setActiveCategoryId(cat.id);
                       setQuery(cat.query);
                     }}
-                    style={[styles.catPill, isActive && styles.activeCatPill]}
                     activeOpacity={0.7}
                   >
-                    <Text style={styles.catIcon}>{cat.icon}</Text>
-                    <Text style={[styles.catText, isActive && styles.activeCatText]}>{cat.label}</Text>
+                    <Box
+                      flexDirection="row"
+                      alignItems="center"
+                      backgroundColor={isActive ? 'surfaceElevated' : 'glass'}
+                      borderWidth={1}
+                      borderColor={isActive ? 'primary' : 'surfaceBorderLight'}
+                      paddingHorizontal="m"
+                      paddingVertical="s"
+                      borderRadius="full"
+                      gap="xs"
+                      style={isActive ? styles.activePillGlow : undefined}
+                    >
+                      <Text fontSize={13}>{cat.icon}</Text>
+                      <Text
+                        variant={isActive ? 'captionBold' : 'caption'}
+                        color={isActive ? 'white' : 'textMuted'}
+                      >
+                        {cat.label}
+                      </Text>
+                    </Box>
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
-          </View>
+          </Box>
 
-          <View style={styles.resultsHeader}>
-            <Text style={styles.resultsCount}>
+          <Box marginBottom="s" marginTop="xs">
+            <Text variant="caption" color="textSubtle">
               {loading ? 'Searching catalog...' : `${results.length} songs available`}
             </Text>
-          </View>
+          </Box>
 
           <FlatList
             data={results}
             keyExtractor={(item) => item.id.toString()}
+            showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.list}
             renderItem={({ item }) => {
               const isQueued = queue.some((q) => q.songId === item.id);
@@ -195,7 +232,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
               );
             }}
           />
-        </View>
+        </Box>
 
         {/* Add Singer Nickname Confirmation Modal */}
         <AddSingerModal
@@ -215,95 +252,15 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#0A0A14',
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.3,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  content: {
-    flex: 1,
-    padding: 16,
-  },
-  categoryWrapper: {
-    marginVertical: 12,
-  },
   categories: {
     gap: 8,
     paddingHorizontal: 2,
   },
-  catPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    gap: 6,
-  },
-  activeCatPill: {
-    backgroundColor: 'rgba(139, 92, 246, 0.25)',
-    borderColor: colors.primary,
-    shadowColor: colors.primary,
+  activePillGlow: {
+    shadowColor: '#8B5CF6',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.45,
     shadowRadius: 8,
-    elevation: 4,
-  },
-  catIcon: {
-    fontSize: 13,
-  },
-  catText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
-  activeCatText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-  },
-  resultsHeader: {
-    marginBottom: 10,
-    marginTop: 2,
-  },
-  resultsCount: {
-    fontSize: 12,
-    color: colors.textSubtle,
-    fontWeight: '600',
   },
   list: {
     paddingBottom: 24,

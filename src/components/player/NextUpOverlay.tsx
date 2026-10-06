@@ -1,6 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { colors } from '../../theme/colors';
+import { Box, Text } from '../../theme';
 import { KaraokeQueueItem } from '../../types';
 
 interface NextUpOverlayProps {
@@ -10,73 +9,56 @@ interface NextUpOverlayProps {
 export const NextUpOverlay: React.FC<NextUpOverlayProps> = ({ nextItem }) => {
   if (!nextItem) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.emptyText}>Next Up: Queue is clear ✨</Text>
-      </View>
+      <Box
+        flexDirection="row"
+        alignItems="center"
+        backgroundColor="glass"
+        borderWidth={1}
+        borderColor="surfaceBorder"
+        borderRadius="l"
+        padding="m"
+        marginTop="s"
+      >
+        <Text variant="caption" color="textMuted" fontStyle="italic">
+          Next Up: Queue is clear ✨
+        </Text>
+      </Box>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.badge}>
-        <Text style={styles.badgeText}>UP NEXT</Text>
-      </View>
-      <View style={styles.info}>
-        <Text style={styles.title} numberOfLines={1}>
+    <Box
+      flexDirection="row"
+      alignItems="center"
+      backgroundColor="surfaceElevated"
+      borderWidth={1}
+      borderColor="accentGlow"
+      borderRadius="l"
+      padding="m"
+      marginTop="s"
+    >
+      <Box
+        backgroundColor="accent"
+        paddingHorizontal="s"
+        paddingVertical="xxs"
+        borderRadius="s"
+        marginRight="m"
+      >
+        <Text variant="badge" color="textInverse">
+          UP NEXT
+        </Text>
+      </Box>
+      <Box flex={1}>
+        <Text variant="bodyBold" numberOfLines={1}>
           {nextItem.song.title}
         </Text>
-        <Text style={styles.singer}>
-          Singer: <Text style={styles.singerHighlight}>{nextItem.singerName}</Text>
+        <Text variant="caption" color="textMuted" marginTop="xxs">
+          Singer:{' '}
+          <Text color="secondary" fontWeight="700">
+            {nextItem.singerName}
+          </Text>
         </Text>
-      </View>
-    </View>
+      </Box>
+    </Box>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(28, 30, 45, 0.85)',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    padding: 12,
-    marginTop: 10,
-  },
-  badge: {
-    backgroundColor: colors.accent,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginRight: 10,
-  },
-  badgeText: {
-    color: '#000000',
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-  },
-  info: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  singer: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  singerHighlight: {
-    color: colors.secondary,
-    fontWeight: '700',
-  },
-  emptyText: {
-    color: colors.textMuted,
-    fontSize: 13,
-    fontStyle: 'italic',
-  },
-});

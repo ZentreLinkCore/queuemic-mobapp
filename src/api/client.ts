@@ -3,16 +3,16 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { useAuthStore } from '../store/useAuthStore';
 
-function getApiBaseUrl(): string {
-  // 1. Explicit env variable takes highest precedence (e.g. Cloudflare tunnel or fixed IP)
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    const url = process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
-    return url.endsWith('/api/v1') ? url : `${url}/api/v1`;
+export function getApiBaseUrl(): string {
+  const port = process.env.EXPO_PUBLIC_API_PORT || '8000';
+
+  // 1. Web browser environment
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const host = window.location.hostname || 'localhost';
+    return `http://${host}:${port}/api/v1`;
   }
 
-  const port = process.env.EXPO_PUBLIC_API_PORT || '8001';
-
-  // 2. Check Expo hostUri (only if on LAN, not when running via expo tunnel *.exp.direct)
+  // 2. Dynamic Expo hostUri (automatically matches the exact IP the phone used to download Expo bundle)
   const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoClient?.hostUri;
   if (hostUri && !hostUri.includes('exp.direct')) {
     const ip = hostUri.split(':')[0];
@@ -21,17 +21,28 @@ function getApiBaseUrl(): string {
     }
   }
 
-  // 3. Android emulator fallback
+  // 3. Explicit custom tunnel or URL (e.g. cloudflare, ngrok, or production API)
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    let url = process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+    if (!url.match(/:\d+$/) && !url.includes('trycloudflare.com') && !url.includes('.ngrok') && !url.includes('.app')) {
+      url = `${url}:${port}`;
+    }
+    return url.endsWith('/api/v1') ? url : `${url}/api/v1`;
+  }
+
+  // 4. Android emulator fallback
   if (Platform.OS === 'android' && !Constants.isDevice) {
     return `http://10.0.2.2:${port}/api/v1`;
   }
 
-  // 4. Default LAN IP
-  return `http://192.168.1.11:${port}/api/v1`;
+  // 5. Fallback default
+  return `http://10.177.37.191:${port}/api/v1`;
 }
 
 export const API_BASE_URL = getApiBaseUrl();
 export const API_HOST = API_BASE_URL;
+
+console.log('🚀 [API Config Initialized]: baseURL =', API_BASE_URL);
 
 // Base API client configured for Laravel 13 backend
 export const apiClient = axios.create({
@@ -40,17 +51,20 @@ export const apiClient = axios.create({
     'Content-Type': 'application/json',
     Accept: 'application/json',
   },
-  timeout: 10000,
+  timeout: 20000,
 });
 
-// Inject transient bearer session token on every outgoing request
+// Inject transient bearer session token and dynamic baseURL on every outgoing request
 apiClient.interceptors.request.use(
   (config) => {
+    config.baseURL = getApiBaseUrl();
     const token = useAuthStore.getState().token;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
       config.headers['X-Session-Token'] = token;
     }
+    const fullUrl = config.baseURL ? `${config.baseURL.replace(/\/+$/, '')}/${(config.url || '').replace(/^\/+/, '')}` : config.url;
+    console.log(`🌐 [API Request -> ${config.method?.toUpperCase()}]: ${fullUrl}`);
     return config;
   },
   (error) => {
