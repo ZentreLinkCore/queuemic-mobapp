@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Alert, Platform } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
@@ -12,7 +12,7 @@ import { useQueueStore } from '../store/useQueueStore';
 import { useDebounce } from '../hooks/useDebounce';
 import { songApi } from '../api/songApi';
 import { queueApi } from '../api/queueApi';
-import { Song, KaraokeQueueItem } from '../types';
+import { Song } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SongSearch'>;
 
@@ -66,39 +66,31 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
     setSelectedSong(song);
   };
 
-  const handleConfirmAddQueue = (singerName: string) => {
+  const handleConfirmAddQueue = async (singerName: string) => {
     if (!selectedSong) return;
     const singer = singerName || nickname || 'Singer';
-    
-    // Save to backend API
-    queueApi
-      .addToQueue(roomCode, {
+    setSelectedSong(null);
+
+    // Save to backend API. No local-only fallback: a song the server never got would show on this
+    // phone but never reach the host, which looks exactly like "guests can't queue".
+    try {
+      const res = await queueApi.addToQueue(roomCode, {
         songId: selectedSong.id,
         singerName: singer,
-      })
-      .then((res) => {
-        if (res.success && res.data) {
-          addToQueue(res.data);
-        }
-      })
-      .catch((err) => {
-        console.warn('⚠️ [Queue API Error]:', err);
-        // Local fallback
-        const newItem: KaraokeQueueItem = {
-          id: Date.now(),
-          roomId: 1,
-          songId: selectedSong.id,
-          requestedByMemberId: 1,
-          singerName: singer,
-          position: queue.length + 2,
-          status: 'pending',
-          song: selectedSong,
-        };
-        addToQueue(newItem);
       });
-
-    setSelectedSong(null);
-    navigation.goBack();
+      if (res.success && res.data) {
+        addToQueue(res.data);
+      }
+      navigation.goBack();
+    } catch (err: any) {
+      console.warn('⚠️ [Queue API Error]:', err);
+      const message = err?.message || 'Could not add the song. Check your connection and try again.';
+      if (Platform.OS === 'web') {
+        window.alert(message);
+      } else {
+        Alert.alert('Song not queued', message);
+      }
+    }
   };
 
   return (

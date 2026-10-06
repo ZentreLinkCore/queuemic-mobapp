@@ -3,24 +3,35 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { useAuthStore } from '../store/useAuthStore';
 
-function getApiHost(): string {
+function getApiBaseUrl(): string {
+  // 1. Explicit env variable takes highest precedence (e.g. Cloudflare tunnel or fixed IP)
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    const url = process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+    return url.endsWith('/api/v1') ? url : `${url}/api/v1`;
+  }
+
+  const port = process.env.EXPO_PUBLIC_API_PORT || '8001';
+
+  // 2. Check Expo hostUri (only if on LAN, not when running via expo tunnel *.exp.direct)
   const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoClient?.hostUri;
-  if (hostUri) {
+  if (hostUri && !hostUri.includes('exp.direct')) {
     const ip = hostUri.split(':')[0];
     if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
-      return ip;
+      return `http://${ip}:${port}/api/v1`;
     }
   }
 
+  // 3. Android emulator fallback
   if (Platform.OS === 'android' && !Constants.isDevice) {
-    return '10.0.2.2';
+    return `http://10.0.2.2:${port}/api/v1`;
   }
 
-  return '192.168.1.11';
+  // 4. Default LAN IP
+  return `http://192.168.1.11:${port}/api/v1`;
 }
 
-export const API_HOST = getApiHost();
-export const API_BASE_URL = `http://${API_HOST}:8000/api/v1`;
+export const API_BASE_URL = getApiBaseUrl();
+export const API_HOST = API_BASE_URL;
 
 // Base API client configured for Laravel 13 backend
 export const apiClient = axios.create({
@@ -40,7 +51,6 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
       config.headers['X-Session-Token'] = token;
     }
-    console.log(`📡 [API ->] ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`, config.data || config.params || '');
     return config;
   },
   (error) => {
@@ -52,7 +62,6 @@ apiClient.interceptors.request.use(
 // Response interceptor
 apiClient.interceptors.response.use(
   (response) => {
-    console.log(`✅ [API <- ${response.status}] ${response.config.method?.toUpperCase()} ${response.config.url}`, response.data);
     return response;
   },
   (error) => {
@@ -68,6 +77,7 @@ apiClient.interceptors.response.use(
       rawError: error,
     });
 
-    return Promise.reject(data || error);
+    const errorPayload = typeof data === 'object' && data !== null ? { ...data, status: status ?? error?.status } : error;
+    return Promise.reject(errorPayload);
   }
 );

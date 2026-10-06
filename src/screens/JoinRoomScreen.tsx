@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
+import { QRScannerModal } from '../components/room/QRScannerModal';
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
 import { roomApi } from '../api/roomApi';
@@ -13,13 +14,68 @@ import { roomApi } from '../api/roomApi';
 type Props = NativeStackScreenProps<RootStackParamList, 'JoinRoom'>;
 
 export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
-  const [roomCode, setRoomCode] = useState('K7P9X2');
-  const [nickname, setNickname] = useState('Maria');
+  const { setAuth, nickname: storedNickname } = useAuthStore();
+  const { setCurrentRoom, lastRoom, setLastRoom } = useRoomStore();
+
+  const [roomCode, setRoomCode] = useState('');
+  const [nickname, setNickname] = useState(lastRoom?.nickname || storedNickname || '');
   const [loading, setLoading] = useState(false);
+  const [rejoining, setRejoining] = useState(false);
+  const [isScannerVisible, setIsScannerVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { setAuth } = useAuthStore();
-  const { setCurrentRoom } = useRoomStore();
+  // Validate previous room on mount; if inactive, closed, or deleted, automatically clear the rejoin card
+  useEffect(() => {
+    if (lastRoom?.code) {
+      roomApi
+        .getRoomDetails(lastRoom.code)
+        .then((res) => {
+          if (!res.success || !res.data || res.data.status !== 'active') {
+            console.log(`🧹 [Auto-Clear] Stale lastRoom ${lastRoom.code} is inactive. Clearing.`);
+            setLastRoom(null);
+          }
+        })
+        .catch(() => {
+          console.log(`🧹 [Auto-Clear] Stale lastRoom ${lastRoom.code} is not available. Clearing.`);
+          setLastRoom(null);
+        });
+    }
+  }, [lastRoom?.code]);
+
+  // Same device + same room puts this guest back in their existing seat (no duplicate member)
+  const joinRoom = async (code: string, singerNickname: string) => {
+    setError(null);
+    try {
+      const response = await roomApi.joinRoom({
+        roomCode: code,
+        nickname: singerNickname,
+        deviceUuid: useAuthStore.getState().deviceUuid,
+      });
+
+      if (response.success && response.data) {
+        setAuth({
+          token: response.data.token,
+          memberId: response.data.member.id,
+          nickname: response.data.member.nickname,
+          avatarColor: response.data.member.avatarColor,
+          role: 'guest',
+        });
+        setCurrentRoom(response.data.room);
+        setLastRoom({
+          code: response.data.room.code,
+          name: response.data.room.name,
+          nickname: response.data.member.nickname,
+        });
+
+        navigation.replace('GuestRoom', { roomCode: response.data.room.code });
+      }
+    } catch (err: any) {
+      // If room is not found, closed, or inactive, clear lastRoom immediately so the Rejoin card disappears
+      setLastRoom(null);
+      const msg = err?.message || (typeof err === 'string' ? err : 'Room not found or closed. Check the code on the Host screen.');
+      setError(msg);
+    }
+  };
 
   const handleJoin = async () => {
     if (!roomCode.trim() || roomCode.trim().length < 4) {
@@ -32,33 +88,26 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
     }
 
     setLoading(true);
-    setError(null);
+    await joinRoom(roomCode.trim().toUpperCase(), nickname.trim());
+    setLoading(false);
+  };
 
-    try {
-      const response = await roomApi.joinRoom({
-        roomCode: roomCode.trim().toUpperCase(),
-        nickname: nickname.trim(),
-        deviceUuid: 'device-guest-123',
-      });
+  const handleRejoin = async () => {
+    if (!lastRoom) return;
+    setRejoining(true);
+    await joinRoom(lastRoom.code, lastRoom.nickname);
+    setRejoining(false);
+  };
 
-      if (response.success && response.data) {
-        setAuth({
-          token: response.data.token,
-          memberId: response.data.member.id,
-          nickname: response.data.member.nickname,
-          avatarColor: response.data.member.avatarColor,
-          role: 'guest',
-        });
-        setCurrentRoom(response.data.room);
+  // Called when the QR code is scanned via camera
+  const handleScannedCode = async (scannedCode: string) => {
+    setRoomCode(scannedCode);
+    const singerName = nickname.trim() || storedNickname || 'Singer';
+    setNickname(singerName);
 
-        navigation.replace('GuestRoom', { roomCode: response.data.room.code });
-      }
-    } catch (err: any) {
-      const msg = err?.message || (typeof err === 'string' ? err : 'Room not found or closed. Check the code on the Host screen.');
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
+    setLoading(true);
+    await joinRoom(scannedCode, singerName);
+    setLoading(false);
   };
 
   return (
@@ -66,8 +115,46 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
       <HeaderBar title="Join a Party Room" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.content}>
+        {/* Previous Active Room Rejoin Card */}
+        {lastRoom && (
+          <GlassCard style={styles.rejoinCard} highlight>
+            <Text style={styles.rejoinLabel}>↩ YOUR PREVIOUS ROOM</Text>
+            <Text style={styles.rejoinName} numberOfLines={1}>
+              {lastRoom.name || 'Karaoke Party'}
+            </Text>
+            <Text style={styles.rejoinMeta}>
+              Code: <Text style={styles.rejoinCode}>{lastRoom.code}</Text> • as {lastRoom.nickname}
+            </Text>
+            <NeonButton
+              title="⚡️ Rejoin Room →"
+              onPress={handleRejoin}
+              loading={rejoining}
+              variant="primary"
+              style={styles.btn}
+            />
+          </GlassCard>
+        )}
+
+        {/* Scan Camera QR Feature Card */}
+        <GlassCard style={styles.qrCard} highlight>
+          <View style={styles.qrIconBadge}>
+            <Text style={styles.qrCameraEmoji}>📷</Text>
+          </View>
+          <Text style={styles.qrTitle}>Instant Camera QR Scanner</Text>
+          <Text style={styles.qrDesc}>
+            Point your camera at the Host's TV screen to join automatically in one tap without typing!
+          </Text>
+          <NeonButton
+            title="⚡️ Open QR Camera Scanner"
+            variant="primary"
+            onPress={() => setIsScannerVisible(true)}
+            style={styles.cameraBtn}
+          />
+        </GlassCard>
+
+        {/* Manual 6-Digit Code Entry Card */}
         <GlassCard style={styles.card}>
-          <Text style={styles.title}>Enter Room Details</Text>
+          <Text style={styles.title}>Or Enter Code Manually</Text>
           <Text style={styles.subtitle}>
             Enter the 6-character code shown on the TV / Host screen.
           </Text>
@@ -98,7 +185,7 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
               style={styles.input}
               value={nickname}
               onChangeText={setNickname}
-              placeholder="e.g. Maria"
+              placeholder="e.g. Alex"
               placeholderTextColor={colors.textSubtle}
             />
           </View>
@@ -112,21 +199,14 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
             style={styles.btn}
           />
         </GlassCard>
-
-        {/* Scan Camera QR Mock Feature */}
-        <GlassCard style={styles.qrCard}>
-          <Text style={styles.qrTitle}>📷 Scan TV QR Code</Text>
-          <Text style={styles.qrDesc}>
-            Point your camera at the Host's TV screen to join automatically in one tap.
-          </Text>
-          <NeonButton
-            title="Open QR Camera Scanner"
-            variant="ghost"
-            onPress={handleJoin}
-            style={styles.cameraBtn}
-          />
-        </GlassCard>
       </ScrollView>
+
+      {/* Camera QR Scanner Viewfinder Modal */}
+      <QRScannerModal
+        visible={isScannerVisible}
+        onCodeScanned={handleScannedCode}
+        onClose={() => setIsScannerVisible(false)}
+      />
     </View>
   );
 };
@@ -140,11 +220,74 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 16,
   },
+  rejoinCard: {
+    padding: 18,
+    borderWidth: 1.5,
+    borderColor: 'rgba(16, 185, 129, 0.5)',
+  },
+  rejoinLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.success,
+    letterSpacing: 1,
+    marginBottom: 8,
+  },
+  rejoinName: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  rejoinMeta: {
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  rejoinCode: {
+    color: colors.secondary,
+    fontWeight: '800',
+  },
+  qrCard: {
+    padding: 20,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: 'rgba(139, 92, 246, 0.4)',
+    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+  },
+  qrIconBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(139, 92, 246, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  qrCameraEmoji: {
+    fontSize: 26,
+  },
+  qrTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 6,
+  },
+  qrDesc: {
+    fontSize: 12,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  cameraBtn: {
+    width: '100%',
+  },
   card: {
     padding: 20,
   },
   title: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
     color: colors.text,
   },
@@ -152,7 +295,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textMuted,
     marginTop: 4,
-    marginBottom: 20,
+    marginBottom: 18,
     lineHeight: 18,
   },
   inputGroup: {
@@ -198,25 +341,5 @@ const styles = StyleSheet.create({
   },
   btn: {
     marginTop: 8,
-  },
-  qrCard: {
-    padding: 18,
-    alignItems: 'center',
-  },
-  qrTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 6,
-  },
-  qrDesc: {
-    fontSize: 12,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginBottom: 14,
-    lineHeight: 17,
-  },
-  cameraBtn: {
-    width: '100%',
   },
 });

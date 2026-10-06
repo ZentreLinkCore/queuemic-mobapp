@@ -1,9 +1,51 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity } from 'react-native';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity, Platform, AppState } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme/colors';
-import { KaraokeQueueItem, PlaybackState } from '../../types';
+import { KaraokeQueueItem, PlaybackState, PlaybackSyncAnchor } from '../../types';
+
+// A follower seeks back to the room's position once it drifts further than this
+const DRIFT_TOLERANCE_SECONDS = 0.4;
+// Give a seek time to buffer before judging drift again, or slow networks seek in a loop
+const RESYNC_COOLDOWN_MS = 3000;
+// Upper bound for the learned "seek ahead" that compensates this device's buffering after a seek
+const MAX_SEEK_LEAD_SECONDS = 3;
+// YouTube flashes its title bar when playback (re)starts; keep our cover up until it has faded
+const REVEAL_DELAY_MS = 1200;
+
+type VideoPhase = 'loading' | 'playing' | 'paused' | 'ended';
+
+type PlayerEvent =
+  | { type: 'ready' | 'playing' | 'paused' | 'ended' | 'buffering' }
+  | { type: 'error'; code: number }
+  | { type: 'timeupdate'; currentTime: number; duration: number };
+
+type PlayerCommand = 'play' | 'pause' | 'seek';
+
+// Where the room's video is right now, extrapolated from the last reported position
+const getExpectedPosition = (anchor: PlaybackSyncAnchor) =>
+  anchor.positionSeconds + (anchor.state === 'playing' ? (Date.now() - anchor.receivedAtMs) / 1000 : 0);
+
+// Web: load the official YouTube IFrame API once per page
+let youTubeApiPromise: Promise<any> | null = null;
+const loadYouTubeIframeApi = (): Promise<any> => {
+  const w = window as any;
+  if (w.YT && w.YT.Player) return Promise.resolve(w.YT);
+  if (!youTubeApiPromise) {
+    youTubeApiPromise = new Promise((resolve) => {
+      const previousCallback = w.onYouTubeIframeAPIReady;
+      w.onYouTubeIframeAPIReady = () => {
+        previousCallback?.();
+        resolve(w.YT);
+      };
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(tag);
+    });
+  }
+  return youTubeApiPromise;
+};
 
 interface HostVideoPlayerProps {
   currentSong: KaraokeQueueItem | null;
@@ -20,6 +62,10 @@ interface HostVideoPlayerProps {
   onTimeUpdate?: (currentTime: number, duration: number) => void;
   currentTimeSeconds?: number;
   durationSeconds?: number;
+  /** Room position from the server; used as the start point when the video loads */
+  syncAnchor?: PlaybackSyncAnchor | null;
+  /** Guests: keep matching the host's play/pause and position instead of playing independently */
+  followHost?: boolean;
 }
 
 const formatTime = (totalSecs: number = 0) => {
@@ -29,34 +75,114 @@ const formatTime = (totalSecs: number = 0) => {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-// Injected commands. They use helpers defined in injectedJS, with raw-<video> fallbacks
-// in case the helpers are not ready yet.
-const PLAY_JS = `
-  (function() {
-    window.__KARAOKE_SHOULD_PLAY = true;
-    window.__KARAOKE_RESUME_COUNT = 0;
-    if (window.__karaokePlay) { window.__karaokePlay(); }
-    else { var v = document.querySelector('video'); if (v && v.paused) v.play().catch(function() {}); }
-  })();
-  true;
-`;
+// Helper to generate official YouTube Iframe API HTML for Mobile WebViews
+const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: number = 0) => `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; background: #000000 !important; }
+    html, body { width: 100vw; height: 100vh; overflow: hidden; background: #000000 !important; }
+    #player-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; background: #000000; }
+    /* Taps never reach YouTube: no tap-to-pause and no title/"More videos" overlays */
+    iframe, #player { width: 100% !important; height: 100% !important; border: none !important; pointer-events: none !important; }
+  </style>
+</head>
+<body>
+  <div id="player-container"><div id="player"></div></div>
+  <script>
+    var tag = document.createElement('script');
+    tag.src = "https://www.youtube.com/iframe_api";
+    var firstScriptTag = document.getElementsByTagName('script')[0];
+    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
 
-const PAUSE_JS = `
-  (function() {
-    window.__KARAOKE_SHOULD_PLAY = false;
-    if (window.__karaokePause) { window.__karaokePause(); }
-    else { var v = document.querySelector('video'); if (v && !v.paused) v.pause(); }
-  })();
-  true;
-`;
+    var player = null;
 
-const seekJs = (seconds: number) => `
-  (function() {
-    var p = document.getElementById('movie_player');
-    if (p && typeof p.seekTo === 'function') { p.seekTo(${seconds}, true); }
-    else { var v = document.querySelector('video'); if (v) v.currentTime = ${seconds}; }
-  })();
-  true;
+    function postMsg(data) {
+      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+        window.ReactNativeWebView.postMessage(JSON.stringify(data));
+      }
+    }
+
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('player', {
+        videoId: '${videoId}',
+        playerVars: {
+          'autoplay': ${isPlaying ? 1 : 0},
+          'playsinline': 1,
+          'controls': 0,
+          'rel': 0,
+          'modestbranding': 1,
+          'disablekb': 1,
+          'fs': 0,
+          'iv_load_policy': 3,
+          'start': ${startTimeSec}
+        },
+        events: {
+          'onReady': onPlayerReady,
+          'onStateChange': onPlayerStateChange,
+          'onError': onPlayerError
+        }
+      });
+    }
+
+    function onPlayerReady(event) {
+      try {
+        event.target.unMute();
+        event.target.setVolume(100);
+      } catch(e) {}
+      if (${isPlaying ? 'true' : 'false'}) {
+        event.target.playVideo();
+      }
+      postMsg({ type: 'ready' });
+    }
+
+    function onPlayerStateChange(event) {
+      if (event.data === YT.PlayerState.ENDED) {
+        postMsg({ type: 'ended' });
+      } else if (event.data === YT.PlayerState.PLAYING) {
+        postMsg({ type: 'playing' });
+      } else if (event.data === YT.PlayerState.PAUSED) {
+        postMsg({ type: 'paused' });
+      } else if (event.data === YT.PlayerState.BUFFERING) {
+        postMsg({ type: 'buffering' });
+      }
+    }
+
+    function onPlayerError(event) {
+      postMsg({ type: 'error', code: event.data });
+    }
+
+    window.playKaraoke = function() {
+      if (player && player.playVideo) {
+        try { player.unMute(); player.setVolume(100); } catch(e) {}
+        player.playVideo();
+      }
+    };
+
+    window.pauseKaraoke = function() {
+      if (player && player.pauseVideo) {
+        player.pauseVideo();
+      }
+    };
+
+    window.seekKaraoke = function(seconds) {
+      if (player && player.seekTo) {
+        player.seekTo(seconds, true);
+      }
+    };
+
+    setInterval(function() {
+      if (player && typeof player.getCurrentTime === 'function') {
+        var curr = Math.round((player.getCurrentTime() || 0) * 100) / 100;
+        var dur = Math.floor(player.getDuration() || 0);
+        postMsg({ type: 'timeupdate', currentTime: curr, duration: dur });
+      }
+    }, 500);
+  </script>
+</body>
+</html>
 `;
 
 export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
@@ -74,10 +200,22 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   onTimeUpdate,
   currentTimeSeconds = 0,
   durationSeconds = 0,
+  syncAnchor = null,
+  followHost = false,
 }) => {
-  const [loading, setLoading] = useState(true);
+  // The video only shows while it is really playing; otherwise our cover hides YouTube's own UI
+  const [videoPhase, setVideoPhase] = useState<VideoPhase>('loading');
   const insets = useSafeAreaInsets();
   const webViewRef = useRef<WebView>(null);
+  const webContainerRef = useRef<any>(null);
+  const webPlayerRef = useRef<any>(null);
+  const playerEventRef = useRef<(event: PlayerEvent) => void>(() => {});
+  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastResyncAtRef = useRef(0);
+  const isBufferingRef = useRef(false);
+  // Seconds to seek past the room position, learned from how long this device takes to resume after a seek
+  const seekLeadRef = useRef(0.3);
+  const awaitingSeekResultRef = useRef(false);
   const screenWidth = Dimensions.get('window').width;
   const playerHeight = Math.min(235, Math.round(screenWidth * (9 / 16)));
 
@@ -90,13 +228,191 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   const [showFullscreenHud, setShowFullscreenHud] = useState(false);
   const [trackWidth, setTrackWidth] = useState(1);
 
-  // Dismiss loading indicator with fallback timeout
+  const anchorForSong =
+    syncAnchor && currentSong && syncAnchor.queueItemId === currentSong.id ? syncAnchor : null;
+  const startSeconds = anchorForSong ? Math.max(0, Math.floor(getExpectedPosition(anchorForSong))) : 0;
+  const playerStartRef = useRef({ autoplay: isPlaying, startSeconds });
+  playerStartRef.current = { autoplay: isPlaying, startSeconds };
+
+  // Built once per video — rebuilding it on play/pause or time changes would reload the WebView and restart the song
+  const nativeHtml = useMemo(() => getYouTubeHtml(videoId, isPlaying, startSeconds), [videoId]);
+
+  // Single control surface for both the web YT.Player and the native WebView player
+  const sendCommand = (command: PlayerCommand, seconds: number = 0) => {
+    if (Platform.OS === 'web') {
+      const player = webPlayerRef.current;
+      if (!player) return;
+      try {
+        if (command === 'play') {
+          player.unMute();
+          player.playVideo();
+        } else if (command === 'pause') {
+          player.pauseVideo();
+        } else {
+          player.seekTo(seconds, true);
+        }
+      } catch (e) {}
+      return;
+    }
+    const js =
+      command === 'play'
+        ? 'window.playKaraoke && window.playKaraoke();'
+        : command === 'pause'
+          ? 'window.pauseKaraoke && window.pauseKaraoke();'
+          : `window.seekKaraoke && window.seekKaraoke(${seconds});`;
+    webViewRef.current?.injectJavaScript(`${js} true;`);
+  };
+
+  // Seek to where the room is when this player has drifted too far from it
+  const resyncToRoom = (actualSeconds: number) => {
+    // Only a live host report is worth chasing; song.started is anchored as 'buffering' until then
+    if (!anchorForSong || anchorForSong.state !== 'playing' || !isPlaying || isBufferingRef.current) return;
+    const expected = getExpectedPosition(anchorForSong);
+    if (durationSeconds > 0 && expected >= durationSeconds) return;
+    if (Date.now() - lastResyncAtRef.current < RESYNC_COOLDOWN_MS) return;
+
+    const drift = expected - actualSeconds; // > 0: this player is behind the room
+    if (awaitingSeekResultRef.current) {
+      // Whatever lag is left after the last seek is how long this device buffers: lead future seeks by it
+      seekLeadRef.current = Math.min(MAX_SEEK_LEAD_SECONDS, Math.max(0, seekLeadRef.current + drift));
+      awaitingSeekResultRef.current = false;
+    }
+    if (Math.abs(drift) <= DRIFT_TOLERANCE_SECONDS) return;
+
+    lastResyncAtRef.current = Date.now();
+    awaitingSeekResultRef.current = true;
+    sendCommand('seek', expected + seekLeadRef.current);
+  };
+
+  const clearRevealTimer = () => {
+    if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
+    revealTimerRef.current = null;
+  };
+
+  const handlePlayerEvent = (event: PlayerEvent) => {
+    switch (event.type) {
+      case 'ready':
+        sendCommand(isPlaying ? 'play' : 'pause');
+        break;
+      case 'ended':
+        clearRevealTimer();
+        setVideoPhase('ended');
+        onSongEnd?.();
+        break;
+      case 'buffering':
+        isBufferingRef.current = true;
+        break;
+      case 'playing':
+        isBufferingRef.current = false;
+        if (followHost && !isPlaying) {
+          sendCommand('pause');
+          break;
+        }
+        if (!followHost && !isPlaying) onPlaybackStateChange?.('playing');
+        if (videoPhase !== 'playing' && !revealTimerRef.current) {
+          revealTimerRef.current = setTimeout(() => {
+            revealTimerRef.current = null;
+            setVideoPhase('playing');
+          }, REVEAL_DELAY_MS);
+        }
+        break;
+      case 'paused':
+        clearRevealTimer();
+        setVideoPhase('paused');
+        if (followHost) {
+          if (isPlaying) sendCommand('play');
+        } else if (isPlaying) {
+          onPlaybackStateChange?.('paused');
+        }
+        break;
+      case 'timeupdate':
+        onTimeUpdate?.(event.currentTime, event.duration);
+        if (followHost) resyncToRoom(event.currentTime);
+        break;
+    }
+  };
+  // YT.Player callbacks are bound once per video; route them to the latest render's handler
+  playerEventRef.current = handlePlayerEvent;
+
+  // Web: official YouTube IFrame API, so the web player reports its position just like the native WebView
   useEffect(() => {
-    setLoading(true);
-    const timer = setTimeout(() => {
-      setLoading(false);
-    }, 2500);
-    return () => clearTimeout(timer);
+    if (Platform.OS !== 'web' || !videoId) return;
+    let cancelled = false;
+    let pollTimer: ReturnType<typeof setInterval> | undefined;
+    const container = webContainerRef.current;
+    const emit = (event: PlayerEvent) => playerEventRef.current(event);
+
+    loadYouTubeIframeApi().then((YT) => {
+      if (cancelled || !container) return;
+      const { autoplay, startSeconds: start } = playerStartRef.current;
+      // YT.Player replaces its target node, so hand it one React does not own
+      const target = document.createElement('div');
+      container.appendChild(target);
+      webPlayerRef.current = new YT.Player(target, {
+        videoId,
+        width: '100%',
+        height: '100%',
+        playerVars: {
+          autoplay: autoplay ? 1 : 0,
+          playsinline: 1,
+          controls: 0,
+          rel: 0,
+          modestbranding: 1,
+          disablekb: 1,
+          fs: 0,
+          iv_load_policy: 3,
+          start,
+          origin: window.location.origin,
+        },
+        events: {
+          onReady: (e: any) => {
+            try {
+              e.target.unMute();
+              e.target.setVolume(100);
+            } catch (err) {}
+            pollTimer = setInterval(() => {
+              const player = webPlayerRef.current;
+              if (!player || typeof player.getCurrentTime !== 'function') return;
+              emit({
+                type: 'timeupdate',
+                currentTime: Math.round((player.getCurrentTime() || 0) * 100) / 100,
+                duration: Math.floor(player.getDuration() || 0),
+              });
+            }, 500);
+            // Taps never reach YouTube: no click-to-pause and no hover title/"More videos" overlays
+            try {
+              e.target.getIframe().style.pointerEvents = 'none';
+            } catch (err) {}
+            emit({ type: 'ready' });
+          },
+          onStateChange: (e: any) => {
+            if (e.data === YT.PlayerState.ENDED) emit({ type: 'ended' });
+            else if (e.data === YT.PlayerState.PLAYING) emit({ type: 'playing' });
+            else if (e.data === YT.PlayerState.PAUSED) emit({ type: 'paused' });
+            else if (e.data === YT.PlayerState.BUFFERING) emit({ type: 'buffering' });
+          },
+          onError: (e: any) => emit({ type: 'error', code: e.data }),
+        },
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearInterval(pollTimer);
+      try {
+        webPlayerRef.current?.destroy();
+      } catch (e) {}
+      webPlayerRef.current = null;
+      if (container) container.innerHTML = '';
+    };
+  }, [videoId]);
+
+  // New video: cover up until it is actually playing, and forget the previous song's seek bookkeeping
+  useEffect(() => {
+    setVideoPhase('loading');
+    isBufferingRef.current = false;
+    awaitingSeekResultRef.current = false;
+    return clearRevealTimer;
   }, [videoId]);
 
   // Auto-hide HUD controls after 4.5 seconds of inactivity in fullscreen
@@ -109,44 +425,34 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     }
   }, [isFullscreen, showFullscreenHud]);
 
-  // Play/pause through YouTube's own player API so its internal state machine stays in sync.
-  // Calling video.play() directly leaves YouTube thinking it is paused, and it re-pauses the video.
+  // Play/pause handler supporting both Mobile WebView and Web player
   useEffect(() => {
-    if (!webViewRef.current) return;
-    webViewRef.current.injectJavaScript(isPlaying ? PLAY_JS : PAUSE_JS);
+    sendCommand(isPlaying ? 'play' : 'pause');
   }, [isPlaying]);
 
-  // After a fullscreen toggle, re-assert the desired state a few times while the layout settles.
+  // The OS pauses WebView video while the app is backgrounded; put it back in step when the user returns
+  // (guests then re-align their position on the next drift check)
   useEffect(() => {
-    if (!webViewRef.current) return;
-    webViewRef.current.injectJavaScript(`
-      (function() {
-        window.__KARAOKE_RESUME_COUNT = 0;
-        [150, 400, 800, 1400, 2200].forEach(function(d) {
-          setTimeout(function() {
-            if (window.__KARAOKE_SHOULD_PLAY && window.__karaokePlay) window.__karaokePlay();
-          }, d);
-        });
-      })();
-      true;
-    `);
-  }, [isFullscreen]);
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState === 'active') sendCommand(isPlaying ? 'play' : 'pause');
+    });
+    return () => subscription.remove();
+  }, [isPlaying]);
 
   // Support external seek target
   useEffect(() => {
-    if (seekTarget !== null && seekTarget !== undefined && webViewRef.current) {
-      webViewRef.current.injectJavaScript(seekJs(seekTarget));
+    if (seekTarget !== null && seekTarget !== undefined) {
+      sendCommand('seek', seekTarget);
     }
   }, [seekTarget]);
 
   const handleTrackPress = (event: any) => {
-    if (durationSeconds <= 0 || trackWidth <= 0) return;
+    // Seeking is host-only; a guest seeking locally would just drift from the room
+    if (!onSeek || durationSeconds <= 0 || trackWidth <= 0) return;
     const touchX = Math.max(0, Math.min(event.nativeEvent.locationX, trackWidth));
     const targetSeconds = Math.floor((touchX / trackWidth) * durationSeconds);
-    if (webViewRef.current) {
-      webViewRef.current.injectJavaScript(seekJs(targetSeconds));
-    }
-    onSeek?.(targetSeconds);
+    sendCommand('seek', targetSeconds);
+    onSeek(targetSeconds);
   };
 
   if (!currentSong) {
@@ -173,201 +479,6 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   const rawSinger = currentSong.singerName || (currentSong as any)?.singer_name || 'Singer';
   const singerName = String(rawSinger).toUpperCase();
 
-  const cleanCss = `
-    html, body {
-      margin: 0 !important;
-      padding: 0 !important;
-      background: #000000 !important;
-      overflow: hidden !important;
-      width: 100vw !important;
-      height: 100vh !important;
-    }
-    ytm-mobile-topbar-renderer,
-    .ytm-mobile-topbar-renderer,
-    header,
-    #header-bar,
-    .mobile-topbar-header,
-    .ytm-app-promo,
-    .app-promo-header,
-    ytm-pivot-bar-renderer,
-    .pivot-bar,
-    .slim-video-metadata-header,
-    .slim-video-information-renderer,
-    ytm-single-column-watch-next-results-renderer-header,
-    ytm-item-section-renderer,
-    ytm-engagement-panel-section-list-renderer,
-    ytm-comment-section-renderer,
-    ytm-watch-metadata,
-    .watch-below-the-player,
-    ytm-compact-video-renderer,
-    .related-items-container,
-    #related,
-    #comments,
-    ytm-reel-shelf-renderer,
-    .ytp-unmute,
-    .ytm-unmute-button,
-    .unmute-button,
-    .ytp-unmute-inner,
-    .ytp-unmute-box,
-    .player-unmute-container,
-    [aria-label*="unmute" i],
-    [aria-label*="Unmute" i] {
-      display: none !important;
-      visibility: hidden !important;
-      height: 0 !important;
-      opacity: 0 !important;
-      pointer-events: none !important;
-    }
-    #player-container-id,
-    #player,
-    .player-container,
-    .video-stream,
-    video {
-      position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      width: 100vw !important;
-      height: 100vh !important;
-      max-height: 100vh !important;
-      z-index: 999999 !important;
-      object-fit: contain !important;
-      background: #000000 !important;
-      pointer-events: none !important;
-    }
-  `.replace(/\s+/g, ' ').trim();
-
-  const jsBeforeLoad = `
-    (function() {
-      function injectStyle() {
-        var root = document.head || document.documentElement;
-        if (root && !document.getElementById('queuemic-clean-style')) {
-          var style = document.createElement('style');
-          style.id = 'queuemic-clean-style';
-          style.setAttribute('type', 'text/css');
-          style.textContent = ${JSON.stringify(cleanCss)};
-          root.appendChild(style);
-        }
-      }
-      injectStyle();
-      document.addEventListener('DOMContentLoaded', injectStyle);
-    })();
-    true;
-  `;
-
-  const injectedJS = `
-    (function() {
-      window.__KARAOKE_SHOULD_PLAY = ${isPlaying ? 'true' : 'false'};
-
-      // After the player is resized (e.g. leaving fullscreen) YouTube's own page code keeps calling
-      // pauseVideo() several times a second, re-pausing every resume. The app is the only source of
-      // truth for play/pause (YouTube's controls are not touchable), so a pause() while the app wants
-      // playback is dropped. App pauses (PAUSE_JS) clear __KARAOKE_SHOULD_PLAY first and go through.
-      if (!HTMLMediaElement.prototype.__karaokePauseGuarded) {
-        HTMLMediaElement.prototype.__karaokePauseGuarded = true;
-        var nativePause = HTMLMediaElement.prototype.pause;
-        HTMLMediaElement.prototype.pause = function() {
-          if (window.__KARAOKE_SHOULD_PLAY && !this.ended && document.visibilityState === 'visible') return;
-          return nativePause.apply(this, arguments);
-        };
-      }
-
-      function injectStyle() {
-        var root = document.head || document.documentElement;
-        if (root && !document.getElementById('queuemic-clean-style')) {
-          var style = document.createElement('style');
-          style.id = 'queuemic-clean-style';
-          style.setAttribute('type', 'text/css');
-          style.textContent = ${JSON.stringify(cleanCss)};
-          root.appendChild(style);
-        }
-      }
-      injectStyle();
-
-      // Control through YouTube's player API; fall back to the raw <video> element.
-      window.__karaokePlay = function() {
-        var p = document.getElementById('movie_player');
-        if (p && typeof p.playVideo === 'function') {
-          p.playVideo();
-        } else {
-          var v = document.querySelector('video');
-          if (v && v.paused) v.play().catch(function() {});
-        }
-      };
-      window.__karaokePause = function() {
-        var p = document.getElementById('movie_player');
-        if (p && typeof p.pauseVideo === 'function') {
-          p.pauseVideo();
-        } else {
-          var v = document.querySelector('video');
-          if (v && !v.paused) v.pause();
-        }
-      };
-      window.__KARAOKE_RESUME_COUNT = 0;
-      setInterval(function() { window.__KARAOKE_RESUME_COUNT = 0; }, 4000);
-
-      function monitorVideo() {
-        var v = document.querySelector('video');
-        if (v) {
-          v.muted = false;
-          v.volume = 1.0;
-          if (window.__KARAOKE_SHOULD_PLAY) {
-            window.__karaokePlay();
-          }
-          v.addEventListener('playing', function() {
-            if (window.ReactNativeWebView) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'playing' }));
-            }
-          });
-          // Any pause we did not ask for (layout change, YouTube internals) is resumed.
-          v.addEventListener('pause', function() {
-            if (v.ended || !window.__KARAOKE_SHOULD_PLAY) return;
-            if (window.__KARAOKE_RESUME_COUNT < 6) {
-              window.__KARAOKE_RESUME_COUNT++;
-              setTimeout(function() {
-                if (window.__KARAOKE_SHOULD_PLAY && v.paused) window.__karaokePlay();
-              }, 150);
-            } else if (window.ReactNativeWebView) {
-              // Give up fighting; let the app show the real (paused) state.
-              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'paused' }));
-            }
-          });
-          v.addEventListener('ended', function() {
-            if (window.ReactNativeWebView) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'ended' }));
-            }
-          });
-          v.addEventListener('timeupdate', function() {
-            if (window.ReactNativeWebView) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({
-                type: 'timeupdate',
-                currentTime: Math.floor(v.currentTime),
-                duration: Math.floor(v.duration || 0),
-              }));
-            }
-          });
-        } else {
-          setTimeout(monitorVideo, 300);
-        }
-      }
-      monitorVideo();
-
-      setInterval(function() {
-        // Auto-skip ads if present
-        var skip = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytm-ad-skip-button');
-        if (skip) {
-          skip.click();
-        }
-        // Direct unmute safety check
-        var v = document.querySelector('video');
-        if (v && v.muted) {
-          v.muted = false;
-          v.volume = 1.0;
-        }
-      }, 1500);
-    })();
-    true;
-  `;
-
   return (
     <View style={[styles.container, isFullscreen && styles.fullscreenContainer]}>
       {/* Sleek Stage Header Bar (Only in normal mode) */}
@@ -390,45 +501,44 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
 
       {/* Video Viewport (Continuously Mounted Across Fullscreen Toggles) */}
       <View style={[styles.playerWrapper, isFullscreen ? styles.fullscreenPlayerWrapper : { height: playerHeight }]}>
-        <WebView
-          ref={webViewRef}
-          key={videoId}
-          source={{
-            uri: `https://m.youtube.com/watch?v=${videoId}&playsinline=1&autoplay=1`,
-          }}
-          style={styles.webview}
-          allowsInlineMediaPlayback={true}
-          mediaPlaybackRequiresUserAction={false}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
-          originWhitelist={['*']}
-          mixedContentMode="always"
-          allowsFullscreenVideo={true}
-          scrollEnabled={false}
-          injectedJavaScriptBeforeContentLoaded={jsBeforeLoad}
-          injectedJavaScript={injectedJS}
-          onMessage={(event) => {
-            try {
-              const msg = JSON.parse(event.nativeEvent.data);
-              if (msg.type === 'ended') {
-                console.log('🏁 [YouTube Stage]: Song completed -> Next singer');
-                onSongEnd?.();
-              } else if (msg.type === 'playing') {
-                setLoading(false);
-                if (!isPlaying) onPlaybackStateChange?.('playing');
-              } else if (msg.type === 'paused') {
-                if (isPlaying) onPlaybackStateChange?.('paused');
-              } else if (msg.type === 'timeupdate') {
-                setLoading(false);
-                onTimeUpdate?.(msg.currentTime, msg.duration);
-              }
-            } catch (e) {}
-          }}
-          onLoadStart={() => setLoading(true)}
-          onLoadEnd={() => setLoading(false)}
-        />
+        {Platform.OS === 'web' ? (
+          // The YouTube IFrame API mounts its iframe inside this node (see the web player effect)
+          <div
+            ref={webContainerRef}
+            style={{
+              width: '100%',
+              height: '100%',
+              backgroundColor: '#000000',
+            }}
+          />
+        ) : (
+          <WebView
+            ref={webViewRef}
+            key={videoId}
+            source={{
+              html: nativeHtml,
+              baseUrl: 'https://localhost',
+            }}
+            userAgent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+            style={styles.webview}
+            allowsInlineMediaPlayback={true}
+            mediaPlaybackRequiresUserAction={false}
+            javaScriptEnabled={true}
+            domStorageEnabled={true}
+            originWhitelist={['*']}
+            mixedContentMode="always"
+            allowsFullscreenVideo={true}
+            scrollEnabled={false}
+            onMessage={(event) => {
+              try {
+                handlePlayerEvent(JSON.parse(event.nativeEvent.data));
+              } catch (e) {}
+            }}
+          />
+        )}
 
-        {/* Full-Screen Tap Layer: Tapping Video only toggles HUD, NEVER pauses/plays */}
+        {/* Tap shield: the video itself never reacts to taps — only our Play/Pause buttons control it.
+            Fullscreen: a tap toggles the HUD. Normal mode: taps are simply swallowed. */}
         {isFullscreen ? (
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
@@ -436,13 +546,30 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
             onPress={() => setShowFullscreenHud((prev) => !prev)}
           />
         ) : (
-          <View style={StyleSheet.absoluteFill} pointerEvents="box-none" />
+          <View style={StyleSheet.absoluteFill} />
         )}
 
-        {loading && (
-          <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="large" color={colors.secondary} />
-            <Text style={styles.loadingText}>Tuning Karaoke Stage Stream...</Text>
+        {/* Cover whenever the video isn't playing, so YouTube's title, pause and "More videos" screens never show */}
+        {videoPhase !== 'playing' && (
+          <View style={styles.loadingOverlay} pointerEvents="none">
+            {videoPhase !== 'ended' && !isPlaying ? (
+              <>
+                <View style={styles.standbyGlowCircle}>
+                  <Text style={styles.standbyIcon}>⏸</Text>
+                </View>
+                <Text style={styles.standbyTitle}>PAUSED</Text>
+                <Text style={styles.standbySubtitle}>
+                  {followHost ? 'Waiting for the host to resume' : 'Press play to continue the show'}
+                </Text>
+              </>
+            ) : (
+              <>
+                <ActivityIndicator size="large" color={colors.secondary} />
+                <Text style={styles.loadingText}>
+                  {videoPhase === 'ended' ? 'Next song coming up...' : 'Tuning Karaoke Stage Stream...'}
+                </Text>
+              </>
+            )}
           </View>
         )}
       </View>

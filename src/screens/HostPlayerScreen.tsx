@@ -18,32 +18,39 @@ import { SongSearchModal } from '../components/search/SongSearchModal';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
 import { useQueueStore } from '../store/useQueueStore';
-import { usePlaybackStore } from '../store/usePlaybackStore';
+import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
 import { useEchoRoom } from '../hooks/useEchoRoom';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
+import { roomApi } from '../api/roomApi';
+import { autoExitRoomSession } from '../navigation/navigationRef';
 import { RoomMember } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HostPlayer'>;
+
+// How often the host re-reports its position while playing (guests also correct drift locally in between)
+const HEARTBEAT_INTERVAL_MS = 4000;
 
 export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   const { roomCode } = route.params;
   const {
     currentRoom,
     members,
+    setMembers,
     isQrModalVisible,
     setQrModalVisible,
     isMemberListVisible,
     setMemberListVisible,
   } = useRoomStore();
 
-  const { currentPlaying, queue, setQueue, setCurrentPlaying, moveItem, removeFromQueue, skipSong } = useQueueStore();
+  const { currentPlaying, queue, moveItem, removeFromQueue, skipSong } = useQueueStore();
   const {
     state: playbackState,
     isFullscreen,
     currentTimeSeconds,
     durationSeconds,
+    syncAnchor,
     setCurrentTime,
     setDuration,
     resetPlayback,
@@ -58,7 +65,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // Keep TV/Host screen awake during playback
   useKeepAwakeHost(true);
-  useEchoRoom(roomCode);
+  useEchoRoom(roomCode, true);
 
   // Reset playback timestamp when current playing song changes or is empty
   useEffect(() => {
@@ -73,21 +80,44 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     };
   }, []);
 
+  // Queue, now-playing and the resume position are loaded by useEchoRoom
   useEffect(() => {
-    queueApi
-      .getQueue(roomCode)
+    roomApi
+      .getRoomMembers(roomCode)
       .then((res) => {
-        if (res.success && res.data) {
-          if (!currentPlaying && res.data.length > 0) {
-            setCurrentPlaying(res.data[0]);
-            setQueue(res.data.slice(1));
-          } else {
-            setQueue(res.data);
-          }
+        if (res.success && Array.isArray(res.data)) {
+          setMembers(res.data);
         }
       })
-      .catch((err) => console.warn('⚠️ [Load Queue Error]:', err));
+      .catch((err) => {
+        console.warn('⚠️ [Load Host Members Error]:', err);
+        if (
+          err?.code === 'ROOM_NOT_FOUND' ||
+          err?.status === 404 ||
+          err?.message?.includes('not found') ||
+          err?.message?.includes('closed')
+        ) {
+          autoExitRoomSession('This party room no longer exists or has ended.');
+        }
+      });
   }, [roomCode]);
+
+  // Host playback heartbeat: first report as soon as the video is actually running (guests hold at the
+  // song start until then), then every HEARTBEAT_INTERVAL_MS while playing
+  useEffect(() => {
+    if (playbackState !== 'playing' || !currentPlaying) return;
+    const queueItemId = currentPlaying.id;
+    let lastSentAt = 0;
+
+    const interval = setInterval(() => {
+      if (usePlaybackStore.getState().currentTimeSeconds <= 0) return;
+      if (Date.now() - lastSentAt < HEARTBEAT_INTERVAL_MS) return;
+      lastSentAt = Date.now();
+      playbackApi.updatePlaybackState(roomCode, 'playing', getLivePlaybackPosition(), queueItemId).catch(() => {});
+    }, 500);
+
+    return () => clearInterval(interval);
+  }, [playbackState, currentPlaying?.id, roomCode]);
 
   const nextSong = queue.length > 0 ? queue[0] : null;
 
@@ -100,9 +130,50 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
+  const handlePlayPause = async () => {
+    const nextState = playbackState === 'playing' ? 'paused' : 'playing';
+    const position = getLivePlaybackPosition();
+    setPlaybackState(nextState);
+    try {
+      await playbackApi.updatePlaybackState(roomCode, nextState, position, currentPlaying?.id);
+    } catch (err) {
+      console.warn('⚠️ [Update Playback State Error]:', err);
+    }
+  };
+
   const handleSeek = (seconds: number) => {
     setCurrentTime(seconds);
     setSeekTarget(seconds);
+    playbackApi.updatePlaybackState(roomCode, playbackState, seconds, currentPlaying?.id).catch((err) => {
+      console.warn('⚠️ [Update Seek Error]:', err);
+    });
+  };
+
+  const handleSkip = async () => {
+    skipSong();
+    try {
+      await playbackApi.skipSong(roomCode);
+    } catch (err) {
+      console.warn('⚠️ [Skip Song API Error]:', err);
+    }
+  };
+
+  const handleMoveItem = async (queueId: number, direction: 'up' | 'down') => {
+    moveItem(queueId, direction);
+    try {
+      await queueApi.moveQueueItem(roomCode, queueId, { direction });
+    } catch (err) {
+      console.warn('⚠️ [Move Queue API Error]:', err);
+    }
+  };
+
+  const handleRemoveItem = async (queueId: number) => {
+    removeFromQueue(queueId);
+    try {
+      await queueApi.removeFromQueue(roomCode, queueId);
+    } catch (err) {
+      console.warn('⚠️ [Remove Queue API Error]:', err);
+    }
   };
 
   return (
@@ -149,16 +220,17 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
           currentSong={currentPlaying}
           playbackState={playbackState}
           isFullscreen={isFullscreen}
-          onSongEnd={skipSong}
+          onSongEnd={handleSkip}
           onPlaybackStateChange={setPlaybackState}
           onToggleFullscreen={toggleFullscreen}
-          onPlayPause={togglePlayPause}
-          onSkip={skipSong}
+          onPlayPause={handlePlayPause}
+          onSkip={handleSkip}
           onSeek={handleSeek}
           seekTarget={seekTarget}
           nextSong={nextSong}
           currentTimeSeconds={currentTimeSeconds}
           durationSeconds={durationSeconds}
+          syncAnchor={syncAnchor}
           onTimeUpdate={(c, d) => {
             setCurrentTime(c);
             setDuration(d);
@@ -177,8 +249,8 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
               {/* Playback Control HUD */}
               <PlaybackControls
                 playbackState={playbackState}
-                onPlayPause={togglePlayPause}
-                onSkip={skipSong}
+                onPlayPause={handlePlayPause}
+                onSkip={handleSkip}
                 onSeek={handleSeek}
                 onToggleFullscreen={toggleFullscreen}
                 isFullscreen={false}
@@ -208,9 +280,9 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
               isHost={true}
               canMoveUp={index > 0}
               canMoveDown={index < queue.length - 1}
-              onMoveUp={() => moveItem(item.id, 'up')}
-              onMoveDown={() => moveItem(item.id, 'down')}
-              onRemove={() => removeFromQueue(item.id)}
+              onMoveUp={() => handleMoveItem(item.id, 'up')}
+              onMoveDown={() => handleMoveItem(item.id, 'down')}
+              onRemove={() => handleRemoveItem(item.id)}
             />
           )}
           ListEmptyComponent={

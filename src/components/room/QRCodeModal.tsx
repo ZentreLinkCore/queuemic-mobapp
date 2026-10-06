@@ -1,5 +1,6 @@
-import React from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Modal, Image } from 'react-native';
+import QRCode from 'qrcode';
 import { colors } from '../../theme/colors';
 import { GlassCard } from '../common/GlassCard';
 import { NeonButton } from '../common/NeonButton';
@@ -17,6 +18,23 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
   roomName,
   onClose,
 }) => {
+  const [qrUri, setQrUri] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (visible && roomCode) {
+      QRCode.toDataURL(roomCode, {
+        width: 300,
+        margin: 2,
+        color: {
+          dark: '#0A0A14',
+          light: '#FFFFFF',
+        },
+      })
+        .then(setQrUri)
+        .catch((err) => console.warn('QR Code generation error:', err));
+    }
+  }, [visible, roomCode]);
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
@@ -24,19 +42,20 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
           <Text style={styles.title}>Scan to Join Room</Text>
           <Text style={styles.roomName}>{roomName}</Text>
 
-          {/* Simulated QR Code Graphic */}
+          {/* Real High-Resolution Scannable QR Code */}
           <View style={styles.qrContainer}>
-            <View style={styles.qrPlaceholder}>
-              <Text style={styles.qrIcon}>📱</Text>
-              <Text style={styles.qrSubtext}>Point Camera Here</Text>
-              <View style={styles.codeBadge}>
-                <Text style={styles.codeText}>{roomCode}</Text>
+            {qrUri ? (
+              <Image source={{ uri: qrUri }} style={styles.qrImage} resizeMode="contain" />
+            ) : (
+              <View style={styles.qrPlaceholder}>
+                <Text style={styles.qrIcon}>📱</Text>
+                <Text style={styles.qrSubtext}>Generating QR Code...</Text>
               </View>
-            </View>
+            )}
           </View>
 
           <Text style={styles.instruction}>
-            Ask friends to open Karaoke Party and scan this code or type:
+            Point phone camera at this QR code or enter code:
           </Text>
           <Text style={styles.codeHighlight}>{roomCode}</Text>
 
@@ -75,22 +94,27 @@ const styles = StyleSheet.create({
   roomName: {
     fontSize: 14,
     color: colors.textMuted,
-    marginBottom: 20,
+    marginBottom: 16,
   },
   qrContainer: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    padding: 20,
+    borderRadius: 20,
+    padding: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    width: 200,
-    height: 200,
-    marginBottom: 20,
+    width: 220,
+    height: 220,
+    marginBottom: 18,
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.4,
     shadowRadius: 16,
     elevation: 8,
+  },
+  qrImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 12,
   },
   qrPlaceholder: {
     alignItems: 'center',
@@ -104,25 +128,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748B',
     fontWeight: '600',
-    marginBottom: 10,
-  },
-  codeBadge: {
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  codeText: {
-    color: '#38BDF8',
-    fontWeight: '800',
-    fontSize: 16,
-    letterSpacing: 2,
   },
   instruction: {
     fontSize: 13,
     color: colors.textMuted,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
     lineHeight: 18,
   },
   codeHighlight: {
@@ -130,7 +141,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.secondary,
     letterSpacing: 6,
-    marginBottom: 24,
+    marginBottom: 20,
+    fontFamily: 'monospace',
   },
   closeBtn: {
     width: '100%',

@@ -42,6 +42,11 @@ export interface RoomSettings {
   allowGuestReorder?: boolean;
   maxQueuePerUser?: number;
   allowExplicit?: boolean;
+  allowGuestPlaybackControl?: boolean;
+  allow_guest_reorder?: boolean;
+  max_queue_per_user?: number;
+  allow_explicit?: boolean;
+  allow_guest_playback_control?: boolean;
 }
 
 export interface Room {
@@ -65,6 +70,14 @@ export interface PlaybackSession {
   durationSeconds: number;
   currentSong?: Song | null;
   currentSinger?: string | null;
+}
+
+/** Last known room position: the video was at positionSeconds at local time receivedAtMs. */
+export interface PlaybackSyncAnchor {
+  queueItemId: number | null;
+  state: PlaybackState;
+  positionSeconds: number;
+  receivedAtMs: number;
 }
 
 export interface CreateRoomPayload {

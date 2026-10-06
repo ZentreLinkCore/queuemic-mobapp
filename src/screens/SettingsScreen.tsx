@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Switch, Alert, Platform } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
@@ -8,22 +8,101 @@ import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
 import { useAuthStore } from '../store/useAuthStore';
+import { useQueueStore } from '../store/useQueueStore';
+import { usePlaybackStore } from '../store/usePlaybackStore';
 import { roomApi } from '../api/roomApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
 export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   const { roomCode } = route.params;
-  const { currentRoom, setQrModalVisible, setMemberListVisible, leaveRoom } = useRoomStore();
+  const { currentRoom, updateRoomSettings, setQrModalVisible, setMemberListVisible, leaveRoom } = useRoomStore();
   const { role } = useAuthStore();
+  const { setCurrentPlaying, setQueue } = useQueueStore();
+  const { resetPlayback } = usePlaybackStore();
 
-  const [allowGuestReorder, setAllowGuestReorder] = useState(false);
-  const [allowExplicit, setAllowExplicit] = useState(true);
+  const [allowGuestReorder, setAllowGuestReorder] = useState(
+    currentRoom?.settings?.allow_guest_reorder ?? currentRoom?.settings?.allowGuestReorder ?? false
+  );
+  const [allowExplicit, setAllowExplicit] = useState(
+    currentRoom?.settings?.allow_explicit ?? currentRoom?.settings?.allowExplicit ?? true
+  );
+  const [allowGuestPlaybackControl, setAllowGuestPlaybackControl] = useState(
+    currentRoom?.settings?.allow_guest_playback_control ?? currentRoom?.settings?.allowGuestPlaybackControl ?? false
+  );
   const [isClosing, setIsClosing] = useState(false);
 
   const isHost = role === 'host';
 
-  const handleCloseRoom = async () => {
+  const handleToggleGuestPlayback = async (value: boolean) => {
+    setAllowGuestPlaybackControl(value);
+    updateRoomSettings({ allow_guest_playback_control: value, allowGuestPlaybackControl: value });
+    try {
+      await roomApi.updateSettings(roomCode, {
+        allow_guest_reorder: allowGuestReorder,
+        allow_explicit: allowExplicit,
+        allow_guest_playback_control: value,
+      });
+    } catch (e) {
+      console.warn('⚠️ [Update Settings Error]:', e);
+    }
+  };
+
+  const handleToggleGuestReorder = async (value: boolean) => {
+    setAllowGuestReorder(value);
+    updateRoomSettings({ allow_guest_reorder: value, allowGuestReorder: value });
+    try {
+      await roomApi.updateSettings(roomCode, {
+        allow_guest_reorder: value,
+        allow_explicit: allowExplicit,
+        allow_guest_playback_control: allowGuestPlaybackControl,
+      });
+    } catch (e) {
+      console.warn('⚠️ [Update Settings Error]:', e);
+    }
+  };
+
+  const handleToggleExplicit = async (value: boolean) => {
+    setAllowExplicit(value);
+    updateRoomSettings({ allow_explicit: value, allowExplicit: value });
+    try {
+      await roomApi.updateSettings(roomCode, {
+        allow_guest_reorder: allowGuestReorder,
+        allow_explicit: value,
+        allow_guest_playback_control: allowGuestPlaybackControl,
+      });
+    } catch (e) {
+      console.warn('⚠️ [Update Settings Error]:', e);
+    }
+  };
+
+  const executeClose = async () => {
+    setIsClosing(true);
+    try {
+      await roomApi.closeRoom(roomCode);
+    } catch (e: any) {
+      console.warn('⚠️ [Close Room Error]:', e);
+    } finally {
+      leaveRoom();
+      resetPlayback();
+      setCurrentPlaying(null);
+      setQueue([]);
+      setIsClosing(false);
+      // reset, not replace: replace would only swap out Settings and leave the closed room's
+      // HostPlayer mounted underneath, still playing and posting playback for the dead room
+      navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
+    }
+  };
+
+  const handleCloseRoom = () => {
+    if (Platform.OS === 'web') {
+      const confirmed = typeof window !== 'undefined' ? window.confirm('Are you sure you want to end this session? All guests will be disconnected.') : true;
+      if (confirmed) {
+        executeClose();
+      }
+      return;
+    }
+
     Alert.alert(
       'Close Party Room?',
       'Are you sure you want to end this session? All guests will be disconnected.',
@@ -32,16 +111,7 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
         {
           text: 'End Party',
           style: 'destructive',
-          onPress: async () => {
-            setIsClosing(true);
-            try {
-              await roomApi.closeRoom(roomCode);
-              leaveRoom();
-              navigation.replace('Home');
-            } finally {
-              setIsClosing(false);
-            }
-          },
+          onPress: executeClose,
         },
       ]
     );
@@ -105,6 +175,20 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
 
             <View style={styles.switchRow}>
               <View style={styles.switchInfo}>
+                <Text style={styles.switchTitle}>Allow Guests to Play / Pause & Skip</Text>
+                <Text style={styles.switchSubtitle}>
+                  Let connected party guests pause, resume, and skip songs from their phones.
+                </Text>
+              </View>
+              <Switch
+                value={allowGuestPlaybackControl}
+                onValueChange={handleToggleGuestPlayback}
+                trackColor={{ false: '#334155', true: colors.primary }}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <View style={styles.switchInfo}>
                 <Text style={styles.switchTitle}>Allow Guests to Reorder</Text>
                 <Text style={styles.switchSubtitle}>
                   Let party members move their own songs up or down.
@@ -112,7 +196,7 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               </View>
               <Switch
                 value={allowGuestReorder}
-                onValueChange={setAllowGuestReorder}
+                onValueChange={handleToggleGuestReorder}
                 trackColor={{ false: '#334155', true: colors.primary }}
               />
             </View>
@@ -124,7 +208,7 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               </View>
               <Switch
                 value={allowExplicit}
-                onValueChange={setAllowExplicit}
+                onValueChange={handleToggleExplicit}
                 trackColor={{ false: '#334155', true: colors.primary }}
               />
             </View>
