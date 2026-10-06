@@ -59,10 +59,10 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.glowCircle}>
         <Text style={styles.logoIcon}>🎤</Text>
       </View>
-      <Text style={styles.appName}>KARAOKE PARTY</Text>
+      <Text style={styles.appName}>QueueMic</Text>
       <Text style={styles.tagline}>Sing Together. Queue Instantly.</Text>
       <View style={styles.footerBadge}>
-        <Text style={styles.footerText}>POWERED BY QUEUEMIC CLOUD</Text>
+        <Text style={styles.footerText}>POWERED BY ZENTRELINK CORE</Text>
       </View>
     </View>
   );

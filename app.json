@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Karaoke Party",
-    "slug": "karaoke-party",
+    "name": "QueueMic",
+    "slug": "queuemic",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",

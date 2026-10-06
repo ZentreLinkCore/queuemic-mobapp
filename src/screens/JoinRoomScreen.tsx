@@ -112,7 +112,7 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <HeaderBar title="Join a Party Room" onBack={() => navigation.goBack()} />
+      <HeaderBar title="Join a QueueMic Room" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.content}>
         {/* Previous Active Room Rejoin Card */}
@@ -120,7 +120,7 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
           <GlassCard style={styles.rejoinCard} highlight>
             <Text style={styles.rejoinLabel}>↩ YOUR PREVIOUS ROOM</Text>
             <Text style={styles.rejoinName} numberOfLines={1}>
-              {lastRoom.name || 'Karaoke Party'}
+              {lastRoom.name || 'QueueMic Lounge'}
             </Text>
             <Text style={styles.rejoinMeta}>
               Code: <Text style={styles.rejoinCode}>{lastRoom.code}</Text> • as {lastRoom.nickname}
@@ -191,7 +191,7 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
           </View>
 
           <NeonButton
-            title="Join Party Room 🎤"
+            title="Join QueueMic Room 🎤"
             onPress={handleJoin}
             loading={loading}
             variant="secondary"

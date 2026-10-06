@@ -126,7 +126,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
 
       {!isFullscreen && (
         <HeaderBar
-          title={currentRoom?.name || 'Karaoke Party'}
+          title={currentRoom?.name || 'QueueMic Room'}
           subtitle={`Guest View • Room Code: ${roomCode}`}
           rightAction={
             <View style={styles.headerActions}>

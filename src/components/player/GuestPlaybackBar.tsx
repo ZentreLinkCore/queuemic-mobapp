@@ -121,7 +121,7 @@ export const GuestPlaybackBar: React.FC<GuestPlaybackBarProps> = ({
                 On Stage: <Text style={styles.singerHighlight}>{currentSong.singerName}</Text>
               </>
             ) : (
-              'Karaoke Party Live'
+              'QueueMic Live'
             )}
           </Text>
         </View>

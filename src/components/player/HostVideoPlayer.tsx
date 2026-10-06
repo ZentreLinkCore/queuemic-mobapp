@@ -463,7 +463,7 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
             <Text style={styles.standbyIcon}>🎤</Text>
           </View>
           <Text style={styles.standbyTitle}>STAGE IS READY</Text>
-          <Text style={styles.standbySubtitle}>Add songs to the party queue to start the show!</Text>
+          <Text style={styles.standbySubtitle}>Add songs to the QueueMic queue to start the show!</Text>
           {isFullscreen && onToggleFullscreen && (
             <TouchableOpacity onPress={onToggleFullscreen} style={styles.exitFullscreenBtnStandby}>
               <Text style={styles.exitFullscreenText}>⊡ Exit Fullscreen</Text>

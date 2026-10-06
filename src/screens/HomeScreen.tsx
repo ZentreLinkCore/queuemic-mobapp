@@ -83,7 +83,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.logoBadge}>
           <Text style={styles.micEmoji}>🎤</Text>
         </View>
-        <Text style={styles.title}>KARAOKE PARTY</Text>
+        <Text style={styles.title}>QueueMic</Text>
         <Text style={styles.subtitle}>
           No passwords. No login. One host screen on the TV, everyone queues from their phone.
         </Text>
@@ -100,7 +100,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.closeActiveText}>✕ Leave</Text>
               </TouchableOpacity>
             </View>
-            <Text style={styles.activeRoomName}>{currentRoom.name || 'Karaoke Party'}</Text>
+            <Text style={styles.activeRoomName}>{currentRoom.name || 'QueueMic Lounge'}</Text>
             <Text style={styles.activeRoomCode}>
               Room Code: <Text style={styles.codeHighlight}>{currentRoom.code}</Text> ({role.toUpperCase()})
             </Text>
@@ -137,7 +137,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             </Text>
 
             <NeonButton
-              title="Create Party Room →"
+              title="Create QueueMic Room →"
               onPress={() => navigation.navigate('CreateRoom')}
               variant="primary"
               style={styles.cardBtn}
@@ -184,6 +184,11 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           {'\n'}3. Search any song, pick your nickname, and hit queue!
         </Text>
       </GlassCard>
+
+      {/* Brand Footer */}
+      <View style={styles.brandFooter}>
+        <Text style={styles.brandFooterText}>POWERED BY ZENTRELINK CORE</Text>
+      </View>
     </ScrollView>
   );
 };
@@ -351,5 +356,17 @@ const styles = StyleSheet.create({
   },
   resumeBtn: {
     width: '100%',
+  },
+  brandFooter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 18,
+    marginTop: 8,
+  },
+  brandFooterText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textSubtle,
+    letterSpacing: 1.5,
   },
 });

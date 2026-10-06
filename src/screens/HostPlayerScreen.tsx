@@ -181,7 +181,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       <StatusBar hidden={isFullscreen} />
       {!isFullscreen && (
         <HeaderBar
-          title={currentRoom?.name || 'Party Room (Host Mode)'}
+          title={currentRoom?.name || 'QueueMic Host'}
           subtitle={`Host TV Control • Code: ${roomCode}`}
           rightAction={
             <View style={styles.headerActions}>
@@ -303,7 +303,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       <QRCodeModal
         visible={isQrModalVisible}
         roomCode={roomCode}
-        roomName={currentRoom?.name || 'Karaoke Party'}
+        roomName={currentRoom?.name || 'QueueMic Room'}
         onClose={() => setQrModalVisible(false)}
       />
 

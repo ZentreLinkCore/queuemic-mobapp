@@ -60,7 +60,7 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <HeaderBar title="Host a Party Room" onBack={() => navigation.goBack()} />
+      <HeaderBar title="Host a QueueMic Room" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.content}>
         <GlassCard style={styles.formCard} highlight>
@@ -76,12 +76,12 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
           )}
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Party Room Name</Text>
+            <Text style={styles.label}>QueueMic Room Name</Text>
             <TextInput
               style={styles.input}
               value={roomName}
               onChangeText={setRoomName}
-              placeholder="e.g. Birthday Sing-Along"
+              placeholder="e.g. Friday Night QueueMic"
               placeholderTextColor={colors.textSubtle}
             />
           </View>
@@ -106,7 +106,7 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
           </View>
 
           <NeonButton
-            title="Launch Karaoke Room 🚀"
+            title="Launch QueueMic Room 🚀"
             onPress={handleCreate}
             loading={loading}
             size="lg"
