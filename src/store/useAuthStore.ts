@@ -1,5 +1,7 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import { MemberRole } from '../types';
+import { appStorage } from '../utils/storage';
 
 interface AuthState {
   token: string | null;
@@ -19,20 +21,29 @@ interface AuthState {
   clearAuth: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
-  token: 'mock-session-token-host-12345',
-  memberId: 1,
-  nickname: 'Alex (Host)',
-  avatarColor: '#8B5CF6',
-  role: 'host',
-  deviceUuid: 'device-uuid-mock-123',
-  setAuth: (payload) => set((state) => ({ ...state, ...payload })),
-  setRole: (role) => set({ role }),
-  clearAuth: () =>
-    set({
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set) => ({
       token: null,
       memberId: null,
       nickname: '',
+      avatarColor: '#8B5CF6',
       role: 'guest',
+      // Generated once per install and persisted; the server reuses this device's guest seat on rejoin
+      deviceUuid: `device-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 12)}`,
+      setAuth: (payload) => set((state) => ({ ...state, ...payload })),
+      setRole: (role) => set({ role }),
+      clearAuth: () =>
+        set({
+          token: null,
+          memberId: null,
+          nickname: '',
+          role: 'guest',
+        }),
     }),
-}));
+    {
+      name: 'queuemic_auth_store',
+      storage: createJSONStorage(() => appStorage),
+    }
+  )
+);

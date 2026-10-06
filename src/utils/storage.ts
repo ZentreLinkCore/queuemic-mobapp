@@ -1,37 +1,45 @@
-// Simple in-memory fallback + persistence wrapper
-let memoryCache: Record<string, string> = {};
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { StateStorage } from 'zustand/middleware';
+import { Platform } from 'react-native';
 
-export const storage = {
-  async getItem(key: string): Promise<string | null> {
+// A broken storage backend means sessions silently vanish on reload; say so once instead of failing quietly
+let hasWarnedStorageFailure = false;
+const warnStorageFailure = (error: unknown) => {
+  if (hasWarnedStorageFailure) return;
+  hasWarnedStorageFailure = true;
+  console.warn('⚠️ [Storage Error] Session will not survive a reload:', error);
+};
+
+export const appStorage: StateStorage = {
+  getItem: async (name: string): Promise<string | null> => {
     try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        return window.localStorage.getItem(key);
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        return window.localStorage.getItem(name);
       }
-      return memoryCache[key] || null;
-    } catch {
-      return memoryCache[key] || null;
+      return await AsyncStorage.getItem(name);
+    } catch (e) {
+      warnStorageFailure(e);
+      return null;
     }
   },
-
-  async setItem(key: string, value: string): Promise<void> {
+  setItem: async (name: string, value: string): Promise<void> => {
     try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(key, value);
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(name, value);
       }
-      memoryCache[key] = value;
-    } catch {
-      memoryCache[key] = value;
+      await AsyncStorage.setItem(name, value);
+    } catch (e) {
+      warnStorageFailure(e);
     }
   },
-
-  async removeItem(key: string): Promise<void> {
+  removeItem: async (name: string): Promise<void> => {
     try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.removeItem(key);
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(name);
       }
-      delete memoryCache[key];
-    } catch {
-      delete memoryCache[key];
+      await AsyncStorage.removeItem(name);
+    } catch (e) {
+      warnStorageFailure(e);
     }
   },
 };

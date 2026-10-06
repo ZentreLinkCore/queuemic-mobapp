@@ -70,6 +70,14 @@ export const roomApi = {
   },
 
   /**
+   * PATCH /api/v1/rooms/{code}/settings
+   */
+  async updateSettings(code: string, settings: Record<string, any>): Promise<ApiResponse<{ room: Room }>> {
+    const response = await apiClient.patch<ApiResponse<{ room: Room }>>(`/rooms/${code}/settings`, settings);
+    return response.data;
+  },
+
+  /**
    * DELETE /api/v1/rooms/{code}
    */
   async closeRoom(code: string): Promise<ApiResponse<{ success: boolean }>> {

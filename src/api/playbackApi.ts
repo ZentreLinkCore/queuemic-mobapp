@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import { PlaybackSession, PlaybackState, ApiResponse } from '../types';
+import { toServerTime } from '../services/serverClock';
 
 export const playbackApi = {
   /**
@@ -13,12 +14,20 @@ export const playbackApi = {
   /**
    * POST /api/v1/rooms/{code}/playback/state
    */
-  async updatePlaybackState(roomCode: string, state: PlaybackState, currentTimeSeconds: number = 0): Promise<ApiResponse<{ success: boolean }>> {
+  async updatePlaybackState(
+    roomCode: string,
+    state: PlaybackState,
+    currentTimeSeconds: number = 0,
+    queueItemId?: number
+  ): Promise<ApiResponse<{ success: boolean }>> {
     const response = await apiClient.post<ApiResponse<{ success: boolean }>>(
       `/rooms/${roomCode}/playback/state`,
       {
         state,
         current_time_seconds: currentTimeSeconds,
+        queue_item_id: queueItemId,
+        // Callers report the position as of right now; stamp it on the shared server timeline
+        position_at_ms: toServerTime(Date.now()),
       }
     );
     return response.data;

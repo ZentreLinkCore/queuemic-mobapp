@@ -1,14 +1,81 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Platform } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
+import { roomApi } from '../api/roomApi';
+
+import { useAuthStore } from '../store/useAuthStore';
+import { useRoomStore } from '../store/useRoomStore';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
+  const { currentRoom, leaveRoom } = useRoomStore();
+  const { role, clearAuth } = useAuthStore();
+
+  // Verify whether the cached active room still exists and is active in the backend
+  useEffect(() => {
+    if (currentRoom?.code) {
+      roomApi
+        .getRoomDetails(currentRoom.code)
+        .then((res) => {
+          if (!res.success || !res.data || res.data.status !== 'active') {
+            console.log(`🧹 [Auto-Clear] Stale room ${currentRoom.code} is inactive. Clearing banner.`);
+            leaveRoom();
+          }
+        })
+        .catch(() => {
+          console.log(`🧹 [Auto-Clear] Stale room ${currentRoom.code} no longer exists. Clearing banner.`);
+          leaveRoom();
+        });
+    }
+  }, [currentRoom?.code]);
+
+  const handleResumeRoom = async () => {
+    if (!currentRoom) return;
+
+    try {
+      const res = await roomApi.getRoomDetails(currentRoom.code);
+      if (res.success) {
+        if (role === 'host') {
+          navigation.navigate('HostPlayer', { roomCode: currentRoom.code });
+        } else {
+          navigation.navigate('GuestRoom', { roomCode: currentRoom.code });
+        }
+      }
+    } catch (err: any) {
+      if (
+        err?.code === 'ROOM_NOT_FOUND' ||
+        err?.status === 404 ||
+        err?.message?.includes('not found') ||
+        err?.message?.includes('closed')
+      ) {
+        leaveRoom();
+        clearAuth();
+        const msg = 'This party room has ended or no longer exists.';
+        if (Platform.OS === 'web') {
+          window.alert(msg);
+        } else {
+          Alert.alert('Room Expired', msg);
+        }
+      } else {
+        if (role === 'host') {
+          navigation.navigate('HostPlayer', { roomCode: currentRoom.code });
+        } else {
+          navigation.navigate('GuestRoom', { roomCode: currentRoom.code });
+        }
+      }
+    }
+  };
+
+  const handleDismissRoom = () => {
+    leaveRoom();
+    clearAuth();
+  };
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Top Banner */}
@@ -21,6 +88,31 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           No passwords. No login. One host screen on the TV, everyone queues from their phone.
         </Text>
       </View>
+
+      {/* Active Session Quick-Resume Banner */}
+      {currentRoom && (
+        <View style={styles.activeRoomBanner}>
+          <GlassCard style={styles.activeRoomCard} highlight>
+            <View style={styles.activeRoomHeader}>
+              <View style={styles.activeDot} />
+              <Text style={styles.activeRoomLabel}>ACTIVE ROOM DETECTED</Text>
+              <TouchableOpacity onPress={handleDismissRoom} style={styles.closeActiveBtn}>
+                <Text style={styles.closeActiveText}>✕ Leave</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.activeRoomName}>{currentRoom.name || 'Karaoke Party'}</Text>
+            <Text style={styles.activeRoomCode}>
+              Room Code: <Text style={styles.codeHighlight}>{currentRoom.code}</Text> ({role.toUpperCase()})
+            </Text>
+            <NeonButton
+              title="⚡️ Return to Active Room →"
+              onPress={handleResumeRoom}
+              variant="primary"
+              style={styles.resumeBtn}
+            />
+          </GlassCard>
+        </View>
+      )}
 
       {/* Main Mode Selection Cards */}
       <View style={styles.cardsContainer}>
@@ -203,5 +295,61 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textMuted,
     lineHeight: 18,
+  },
+  activeRoomBanner: {
+    marginBottom: 20,
+  },
+  activeRoomCard: {
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: 'rgba(16, 185, 129, 0.5)',
+  },
+  activeRoomHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  activeDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.success,
+    marginRight: 8,
+  },
+  activeRoomLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.success,
+    letterSpacing: 1,
+    flex: 1,
+  },
+  closeActiveBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+  },
+  closeActiveText: {
+    color: '#F87171',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  activeRoomName: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginBottom: 4,
+  },
+  activeRoomCode: {
+    fontSize: 13,
+    color: colors.textMuted,
+    marginBottom: 14,
+  },
+  codeHighlight: {
+    color: colors.secondary,
+    fontWeight: '800',
+  },
+  resumeBtn: {
+    width: '100%',
   },
 });

@@ -4,15 +4,54 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
 
+import { useAuthStore } from '../store/useAuthStore';
+import { useRoomStore } from '../store/useRoomStore';
+
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
 export const SplashScreen: React.FC<Props> = ({ navigation }) => {
   useEffect(() => {
-    const timer = setTimeout(() => {
-      navigation.replace('Home');
-    }, 1200);
+    let resolved = false;
 
-    return () => clearTimeout(timer);
+    const checkSession = (force: boolean = false) => {
+      if (resolved) return;
+      // Each store hydrates on its own; deciding after only the first one would drop a valid session on reload
+      const isHydrated = useAuthStore.persist.hasHydrated() && useRoomStore.persist.hasHydrated();
+      if (!isHydrated && !force) return;
+      resolved = true;
+
+      const auth = useAuthStore.getState();
+      const roomState = useRoomStore.getState();
+
+      if (auth.token && roomState.currentRoom?.code) {
+        if (auth.role === 'host') {
+          navigation.replace('HostPlayer', { roomCode: roomState.currentRoom.code });
+          return;
+        } else {
+          navigation.replace('GuestRoom', { roomCode: roomState.currentRoom.code });
+          return;
+        }
+      }
+
+      navigation.replace('Home');
+    };
+
+    // If already hydrated, proceed directly
+    if (useAuthStore.persist.hasHydrated() && useRoomStore.persist.hasHydrated()) {
+      const timer = setTimeout(() => checkSession(), 400);
+      return () => clearTimeout(timer);
+    }
+
+    const unsubAuth = useAuthStore.persist.onFinishHydration(() => checkSession());
+    const unsubRoom = useRoomStore.persist.onFinishHydration(() => checkSession());
+    // Safety net so a storage failure never leaves the user stuck on the splash
+    const timer = setTimeout(() => checkSession(true), 3000);
+
+    return () => {
+      unsubAuth?.();
+      unsubRoom?.();
+      clearTimeout(timer);
+    };
   }, [navigation]);
 
   return (

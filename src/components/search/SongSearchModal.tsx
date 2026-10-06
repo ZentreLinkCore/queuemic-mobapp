@@ -7,6 +7,8 @@ import {
   FlatList,
   TouchableOpacity,
   ScrollView,
+  Alert,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../theme/colors';
@@ -18,7 +20,7 @@ import { useQueueStore } from '../../store/useQueueStore';
 import { useDebounce } from '../../hooks/useDebounce';
 import { songApi } from '../../api/songApi';
 import { queueApi } from '../../api/queueApi';
-import { Song, KaraokeQueueItem } from '../../types';
+import { Song } from '../../types';
 
 interface SongSearchModalProps {
   visible: boolean;
@@ -80,37 +82,30 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     setSelectedSong(song);
   };
 
-  const handleConfirmAddQueue = (singerName: string) => {
+  const handleConfirmAddQueue = async (singerName: string) => {
     if (!selectedSong) return;
     const singer = singerName || nickname || 'Singer';
+    setSelectedSong(null);
 
-    queueApi
-      .addToQueue(roomCode, {
+    // No local-only fallback: a song the server never got would show here but never reach the room
+    try {
+      const res = await queueApi.addToQueue(roomCode, {
         songId: selectedSong.id,
         singerName: singer,
-      })
-      .then((res) => {
-        if (res.success && res.data) {
-          addToQueue(res.data);
-        }
-      })
-      .catch((err) => {
-        console.warn('⚠️ [Queue API Error]:', err);
-        const newItem: KaraokeQueueItem = {
-          id: Date.now(),
-          roomId: 1,
-          songId: selectedSong.id,
-          requestedByMemberId: 1,
-          singerName: singer,
-          position: queue.length + 2,
-          status: 'pending',
-          song: selectedSong,
-        };
-        addToQueue(newItem);
       });
-
-    setSelectedSong(null);
-    onClose();
+      if (res.success && res.data) {
+        addToQueue(res.data);
+      }
+      onClose();
+    } catch (err: any) {
+      console.warn('⚠️ [Queue API Error]:', err);
+      const message = err?.message || 'Could not add the song. Check your connection and try again.';
+      if (Platform.OS === 'web') {
+        window.alert(message);
+      } else {
+        Alert.alert('Song not queued', message);
+      }
+    }
   };
 
   return (

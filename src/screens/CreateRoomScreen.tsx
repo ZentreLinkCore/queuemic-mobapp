@@ -13,13 +13,13 @@ import { roomApi } from '../api/roomApi';
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateRoom'>;
 
 export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
-  const [roomName, setRoomName] = useState('Friday Karaoke Jam 🎤');
-  const [nickname, setNickname] = useState('Alex');
+  const { setAuth, nickname: storedNickname } = useAuthStore();
+  const { setCurrentRoom } = useRoomStore();
+
+  const [roomName, setRoomName] = useState('');
+  const [nickname, setNickname] = useState(storedNickname || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const { setAuth } = useAuthStore();
-  const { setCurrentRoom } = useRoomStore();
 
   const handleCreate = async () => {
     if (!nickname.trim()) {
@@ -34,7 +34,7 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
       const response = await roomApi.createRoom({
         roomName: roomName.trim(),
         nickname: nickname.trim(),
-        deviceUuid: 'device-123',
+        deviceUuid: useAuthStore.getState().deviceUuid,
       });
 
       if (response.success && response.data) {

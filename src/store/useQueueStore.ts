@@ -19,6 +19,11 @@ export const useQueueStore = create<QueueState>((set) => ({
   setCurrentPlaying: (currentPlaying) => set({ currentPlaying }),
   addToQueue: (item) =>
     set((state) => {
+      // The queue.updated / song.started broadcast usually lands before the HTTP response that caused it;
+      // adding the same item again would duplicate it (and its list key)
+      if (state.currentPlaying?.id === item.id || state.queue.some((q) => q.id === item.id)) {
+        return state;
+      }
       // If nothing is playing, the first added song becomes currently playing
       if (!state.currentPlaying) {
         return {
