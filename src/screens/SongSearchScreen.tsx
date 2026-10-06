@@ -7,6 +7,7 @@ import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { SearchInput } from '../components/search/SearchInput';
 import { SongSearchResultItem } from '../components/search/SongSearchResultItem';
+import { SongSearchSkeleton } from '../components/search/SongSearchSkeleton';
 import { AddSingerModal } from '../components/search/AddSingerModal';
 import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
@@ -122,6 +123,7 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.categories}
           >
             {CATEGORIES.map((cat) => {
@@ -167,25 +169,46 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
           </Text>
         </Box>
 
-        <FlatList
-          data={results}
-          keyExtractor={(item) => item.id.toString()}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[
-            styles.list,
-            { paddingBottom: Math.max(insets.bottom + 36, 40) },
-          ]}
-          renderItem={({ item }) => {
-            const isQueued = queue.some((q) => q.songId === item.id);
-            return (
-              <SongSearchResultItem
-                song={item}
-                onAddQueue={handleSelectSong}
-                isQueued={isQueued}
-              />
-            );
-          }}
-        />
+        {/* Search Results / Skeleton Loading State */}
+        {loading ? (
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+            <SongSearchSkeleton />
+          </ScrollView>
+        ) : (
+          <FlatList
+            data={results}
+            keyExtractor={(item) => item.id.toString()}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.list,
+              { paddingBottom: Math.max(insets.bottom + 36, 40) },
+            ]}
+            renderItem={({ item }) => {
+              const isQueued = queue.some((q) => q.songId === item.id);
+              return (
+                <SongSearchResultItem
+                  song={item}
+                  onAddQueue={handleSelectSong}
+                  isQueued={isQueued}
+                />
+              );
+            }}
+            ListEmptyComponent={
+              <Box alignItems="center" justifyContent="center" paddingVertical="xxl" paddingHorizontal="l">
+                <Text fontSize={36} marginBottom="m">
+                  🎵
+                </Text>
+                <Text variant="h3" textAlign="center" marginBottom="xs">
+                  No songs found
+                </Text>
+                <Text variant="bodyMuted" textAlign="center">
+                  Try searching for another song title or artist name.
+                </Text>
+              </Box>
+            }
+          />
+        )}
       </Box>
 
       {/* Add Singer Nickname Confirmation Modal */}

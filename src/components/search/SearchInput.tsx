@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useState, useRef } from 'react';
+import { TextInput, TouchableOpacity, Pressable, Platform, StyleSheet } from 'react-native';
 import { Box, Text, useTheme } from '../../theme';
 
 interface SearchInputProps {
@@ -19,24 +19,25 @@ export const SearchInput: React.FC<SearchInputProps> = ({
 }) => {
   const theme = useTheme();
   const [isFocused, setIsFocused] = useState(false);
+  const inputRef = useRef<TextInput>(null);
 
   return (
-    <Box
-      flexDirection="row"
-      alignItems="center"
-      backgroundColor="surfaceElevated"
-      borderRadius="xl"
-      borderWidth={1.5}
-      borderColor={isFocused ? 'primary' : 'surfaceBorderLight'}
-      paddingHorizontal="m"
-      height={52}
-      marginBottom="m"
-      style={isFocused ? styles.focusedShadow : undefined}
+    <Pressable
+      onPress={() => inputRef.current?.focus()}
+      style={[
+        styles.container,
+        {
+          borderColor: isFocused ? theme.colors.primary : theme.colors.surfaceBorderLight,
+          backgroundColor: theme.colors.surfaceElevated,
+        },
+        isFocused && styles.focusedShadow,
+      ]}
     >
       <Text fontSize={16} marginRight="s">
         🔍
       </Text>
       <TextInput
+        ref={inputRef}
         style={[styles.input, { color: theme.colors.text }]}
         value={value}
         onChangeText={onChangeText}
@@ -48,6 +49,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         autoFocus={autoFocus}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
+        editable={true}
       />
       {value.length > 0 && onClear && (
         <TouchableOpacity onPress={onClear} style={styles.clearBtn} activeOpacity={0.7}>
@@ -65,16 +67,27 @@ export const SearchInput: React.FC<SearchInputProps> = ({
           </Box>
         </TouchableOpacity>
       )}
-    </Box>
+    </Pressable>
   );
 };
 
 const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    height: 52,
+    marginBottom: 12,
+  },
   input: {
     flex: 1,
     fontSize: 15,
     fontWeight: '600',
     height: '100%',
+    paddingVertical: Platform.OS === 'android' ? 6 : 10,
+    paddingHorizontal: 4,
   },
   clearBtn: {
     padding: 4,
@@ -84,5 +97,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.35,
     shadowRadius: 8,
+    elevation: 4,
   },
 });

@@ -24,7 +24,7 @@ export const MemberListSheet: React.FC<MemberListSheetProps> = ({
   const theme = useTheme();
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Box flex={1} backgroundColor="black" style={styles.overlay}>
         <GlassCard highlight accentColor="primary" style={styles.sheet} padding="xl">
           <Box

@@ -21,7 +21,7 @@ export const TransferHostModal: React.FC<TransferHostModalProps> = ({
   if (!targetMember) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
       <Box flex={1} style={styles.overlay} justifyContent="center" alignItems="center" padding="xl">
         <GlassCard highlight accentColor="accent" style={styles.card} padding="xl">
           <Box

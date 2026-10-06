@@ -1,5 +1,6 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useEffect } from 'react';
+import { Platform, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
@@ -64,8 +65,20 @@ class GlobalErrorBoundary extends React.Component<{ children: React.ReactNode },
 
 export default function App() {
   console.log('📱 [App Component Rendering] Mounting Root Providers with Restyle Theme...');
+
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      try {
+        NavigationBar.setStyle('light');
+      } catch (e) {
+        console.warn('NavigationBar.setStyle error', e);
+      }
+    }
+  }, []);
+
   return (
     <View style={{ flex: 1, backgroundColor: '#0D0E15' }}>
+      {Platform.OS === 'android' && <NavigationBar style="light" />}
       <GlobalErrorBoundary>
         <ThemeProvider theme={theme}>
           <SafeAreaProvider style={{ flex: 1, backgroundColor: '#0D0E15' }}>

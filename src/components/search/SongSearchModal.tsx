@@ -1,17 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  Modal,
   FlatList,
   TouchableOpacity,
   ScrollView,
   Alert,
   Platform,
   StyleSheet,
+  Animated,
+  Dimensions,
+  BackHandler,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Text, useTheme } from '../../theme';
 import { SearchInput } from './SearchInput';
 import { SongSearchResultItem } from './SongSearchResultItem';
+import { SongSearchSkeleton } from './SongSearchSkeleton';
 import { AddSingerModal } from './AddSingerModal';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useQueueStore } from '../../store/useQueueStore';
@@ -19,6 +22,8 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { songApi } from '../../api/songApi';
 import { queueApi } from '../../api/queueApi';
 import { Song } from '../../types';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface SongSearchModalProps {
   visible: boolean;
@@ -49,8 +54,12 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
   onClose,
 }) => {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { nickname } = useAuthStore();
   const { queue, addToQueue } = useQueueStore();
+
+  const [isRendered, setIsRendered] = useState(visible);
+  const animValue = useRef(new Animated.Value(0)).current;
 
   const [query, setQuery] = useState('');
   const [activeCategoryId, setActiveCategoryId] = useState('all');
@@ -61,15 +70,68 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
   const debouncedQuery = useDebounce(query, 300);
 
   useEffect(() => {
+    if (visible) {
+      setIsRendered(true);
+      Animated.spring(animValue, {
+        toValue: 1,
+        damping: 24,
+        mass: 0.8,
+        stiffness: 220,
+        useNativeDriver: true,
+      }).start();
+    } else if (isRendered) {
+      Animated.timing(animValue, {
+        toValue: 0,
+        duration: 220,
+        useNativeDriver: true,
+      }).start(() => {
+        setIsRendered(false);
+      });
+    }
+  }, [visible]);
+
+  const handleAnimatedClose = () => {
+    Animated.timing(animValue, {
+      toValue: 0,
+      duration: 220,
+      useNativeDriver: true,
+    }).start(() => {
+      setIsRendered(false);
+      onClose();
+    });
+  };
+
+  // Intercept Android hardware / gesture back button to close the modal smoothly
+  useEffect(() => {
+    if (!visible) return;
+
+    const onBackPress = () => {
+      if (selectedSong) {
+        setSelectedSong(null);
+        return true;
+      }
+      handleAnimatedClose();
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backHandler.remove();
+  }, [visible, selectedSong]);
+
+  useEffect(() => {
     if (!visible) return;
     let isMounted = true;
     setLoading(true);
 
     songApi.searchSongs(debouncedQuery).then((res) => {
-      if (isMounted && res.success && res.data) {
-        setResults(res.data);
+      if (isMounted) {
+        if (res.success && res.data) {
+          setResults(res.data);
+        }
         setLoading(false);
       }
+    }).catch(() => {
+      if (isMounted) setLoading(false);
     });
 
     return () => {
@@ -94,7 +156,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
       if (res.success && res.data) {
         addToQueue(res.data);
       }
-      onClose();
+      handleAnimatedClose();
     } catch (err: any) {
       console.warn('⚠️ [Queue API Error]:', err);
       const message =
@@ -107,52 +169,77 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     }
   };
 
+  if (!isRendered) return null;
+
+  const translateY = animValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: [SCREEN_HEIGHT * 0.75, 0],
+  });
+
+  const opacity = animValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
+    <Animated.View
+      style={[
+        StyleSheet.absoluteFill,
+        styles.fullScreenOverlay,
+        {
+          opacity,
+          transform: [{ translateY }],
+          paddingTop: Math.max(insets.top + 8, 16),
+          paddingBottom: Math.max(insets.bottom + 12, 16),
+        },
+      ]}
     >
-      <SafeAreaView style={styles.container}>
+
+        {/* Modal Top Header Bar */}
         <Box
           paddingHorizontal="l"
-          paddingTop="m"
+          paddingTop="xs"
           paddingBottom="m"
           borderBottomWidth={1}
           borderBottomColor="surfaceBorder"
+          flexDirection="row"
+          justifyContent="space-between"
+          alignItems="center"
         >
-          <Box flexDirection="row" justifyContent="space-between" alignItems="center">
-            <Box>
-              <Text variant="h3">Search Karaoke Catalog</Text>
-              <Text variant="caption" color="textMuted" marginTop="xxs">
-                Add to Party Queue • Room: {roomCode}
+          <Box flex={1} marginRight="m">
+            <Text variant="h2" fontSize={18} numberOfLines={1}>
+              Search Karaoke Catalog
+            </Text>
+            <Text variant="caption" color="textMuted" marginTop="xxs">
+              Add to Party Queue • Room: <Text color="secondary" fontWeight="800">{roomCode}</Text>
+            </Text>
+          </Box>
+
+          <TouchableOpacity
+            onPress={handleAnimatedClose}
+            activeOpacity={0.75}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Box
+              width={38}
+              height={38}
+              borderRadius="l"
+              backgroundColor="surfaceElevated"
+              borderWidth={1}
+              borderColor="surfaceBorderLight"
+              alignItems="center"
+              justifyContent="center"
+              style={styles.headerBtnShadow}
+            >
+              <Text color="text" fontSize={14} fontWeight="800">
+                ✕
               </Text>
             </Box>
-            <TouchableOpacity
-              onPress={onClose}
-              activeOpacity={0.7}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Box
-                width={32}
-                height={32}
-                borderRadius="full"
-                backgroundColor="surfaceElevated"
-                borderWidth={1}
-                borderColor="surfaceBorderLight"
-                alignItems="center"
-                justifyContent="center"
-              >
-                <Text color="text" fontSize={13} fontWeight="800">
-                  ✕
-                </Text>
-              </Box>
-            </TouchableOpacity>
-          </Box>
+          </TouchableOpacity>
         </Box>
 
-        <Box flex={1} padding="m">
+        <Box flex={1} paddingHorizontal="m" paddingTop="m">
+          {/* Search Input Bar */}
           <SearchInput
             value={query}
             onChangeText={(text) => {
@@ -167,10 +254,11 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
           />
 
           {/* Sleek Category Filter Chips */}
-          <Box marginVertical="s">
+          <Box marginVertical="xs">
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.categories}
             >
               {CATEGORIES.map((cat) => {
@@ -210,28 +298,52 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
             </ScrollView>
           </Box>
 
-          <Box marginBottom="s" marginTop="xs">
+          {/* Results Counter / Status */}
+          <Box marginBottom="s" marginTop="s" paddingHorizontal="xs">
             <Text variant="caption" color="textSubtle">
-              {loading ? 'Searching catalog...' : `${results.length} songs available`}
+              {loading
+                ? '⚡️ Searching karaoke tracks...'
+                : `${results.length} songs available`}
             </Text>
           </Box>
 
-          <FlatList
-            data={results}
-            keyExtractor={(item) => item.id.toString()}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.list}
-            renderItem={({ item }) => {
-              const isQueued = queue.some((q) => q.songId === item.id);
-              return (
-                <SongSearchResultItem
-                  song={item}
-                  onAddQueue={handleSelectSong}
-                  isQueued={isQueued}
-                />
-              );
-            }}
-          />
+          {/* Search Results / Skeleton Loading State */}
+          {loading ? (
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+              <SongSearchSkeleton />
+            </ScrollView>
+          ) : (
+            <FlatList
+              data={results}
+              keyExtractor={(item) => item.id.toString()}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.list}
+              renderItem={({ item }) => {
+                const isQueued = queue.some((q) => q.songId === item.id);
+                return (
+                  <SongSearchResultItem
+                    song={item}
+                    onAddQueue={handleSelectSong}
+                    isQueued={isQueued}
+                  />
+                );
+              }}
+              ListEmptyComponent={
+                <Box alignItems="center" justifyContent="center" paddingVertical="xxl" paddingHorizontal="l">
+                  <Text fontSize={36} marginBottom="m">
+                    🎵
+                  </Text>
+                  <Text variant="h3" textAlign="center" marginBottom="xs">
+                    No songs found
+                  </Text>
+                  <Text variant="bodyMuted" textAlign="center">
+                    Try searching for another song title or artist name.
+                  </Text>
+                </Box>
+              }
+            />
+          )}
         </Box>
 
         {/* Add Singer Nickname Confirmation Modal */}
@@ -242,27 +354,36 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
           onConfirm={handleConfirmAddQueue}
           onCancel={() => setSelectedSong(null)}
         />
-      </SafeAreaView>
-    </Modal>
+      </Animated.View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0A0A14',
+  fullScreenOverlay: {
+    backgroundColor: '#0D0E15',
+    zIndex: 9999,
+    elevation: 10,
   },
   categories: {
     gap: 8,
     paddingHorizontal: 2,
+    paddingVertical: 4,
   },
   activePillGlow: {
     shadowColor: '#8B5CF6',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.45,
     shadowRadius: 8,
+    elevation: 3,
   },
   list: {
-    paddingBottom: 24,
+    paddingBottom: 28,
+  },
+  headerBtnShadow: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 5,
+    elevation: 3,
   },
 });

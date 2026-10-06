@@ -4,6 +4,8 @@ import { Play, Pause, SkipForward, RotateCcw, Maximize2, Minimize2 } from 'lucid
 import { colors } from '../../theme/colors';
 import { KaraokeQueueItem, PlaybackState } from '../../types';
 
+import { SongDetailsModal } from './SongDetailsModal';
+
 interface PlaybackControlsProps {
   currentSong?: KaraokeQueueItem | null;
   playbackState: PlaybackState;
@@ -40,6 +42,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   canControlPlayback = true,
   isHost = false,
 }) => {
+  const [isDetailsVisible, setIsDetailsVisible] = React.useState(false);
   const isPlaying = playbackState === 'playing';
   const isBuffering = playbackState === 'buffering';
   const progressPercent =
@@ -85,19 +88,27 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
         </View>
 
         {singerName ? (
-          <View style={styles.singerBadge}>
+          <TouchableOpacity
+            style={styles.singerBadge}
+            activeOpacity={0.7}
+            onPress={() => currentSong && setIsDetailsVisible(true)}
+          >
             <Text style={styles.singerIcon}>🎤</Text>
             <Text style={styles.singerText} numberOfLines={1}>
               On Stage: <Text style={styles.singerHighlight}>{singerName}</Text>
             </Text>
-          </View>
+          </TouchableOpacity>
         ) : (
           <Text style={styles.idleSingerText}>QueueMic Live</Text>
         )}
       </View>
 
-      {/* Song Title & Artist Meta */}
-      <View style={styles.titleRow}>
+      {/* Song Title & Artist Meta (Clickable to view full details) */}
+      <TouchableOpacity
+        style={styles.titleRow}
+        activeOpacity={currentSong ? 0.7 : 1}
+        onPress={() => currentSong && setIsDetailsVisible(true)}
+      >
         {songTitle ? (
           <View style={styles.titleMetaContainer}>
             <Text style={styles.songTitle} numberOfLines={1}>
@@ -112,7 +123,16 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
         ) : (
           <Text style={styles.idleText}>Waiting for the next song to start...</Text>
         )}
-      </View>
+      </TouchableOpacity>
+
+      {/* Song Details Modal */}
+      <SongDetailsModal
+        visible={isDetailsVisible}
+        songItem={currentSong || null}
+        onClose={() => setIsDetailsVisible(false)}
+        badgeLabel={isPlaying ? 'NOW PLAYING 🔴' : 'PAUSED ⏸'}
+        badgeColor={isPlaying ? 'success' : 'accent'}
+      />
 
       {/* Sleek Interactive Timeline / Scrubber */}
       <View style={styles.progressSection}>

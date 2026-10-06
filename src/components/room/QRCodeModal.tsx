@@ -36,7 +36,7 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
   }, [visible, roomCode]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Box flex={1} style={styles.overlay} justifyContent="center" alignItems="center" padding="xl">
         <GlassCard highlight accentColor="secondary" style={styles.card} padding="xl">
           <Text variant="h2" textAlign="center" marginBottom="xxs">

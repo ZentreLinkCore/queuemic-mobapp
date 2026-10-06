@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Box, Text } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { KaraokeQueueItem } from '../../types';
+import { SongDetailsModal } from '../player/SongDetailsModal';
 
 interface QueueItemCardProps {
   item: KaraokeQueueItem;
@@ -23,60 +24,70 @@ export const QueueItemCard: React.FC<QueueItemCardProps> = ({
   onMoveDown,
   onRemove,
 }) => {
+  const [isDetailsVisible, setIsDetailsVisible] = useState(false);
+
   return (
-    <GlassCard padding="m" marginBottom="s">
-      <Box flexDirection="row" alignItems="center">
-        {/* Position Number */}
-        <Box
-          width={32}
-          height={32}
-          borderRadius="m"
-          backgroundColor="primaryGlow"
-          alignItems="center"
-          justifyContent="center"
-          marginRight="s"
-          borderWidth={1}
-          borderColor="primaryGlow"
-        >
-          <Text variant="captionBold" color="primaryLight">
-            #{item.position}
-          </Text>
-        </Box>
-
-        {/* Thumbnail */}
-        <Image
-          source={{ uri: item.song.thumbnailUrl }}
-          style={styles.thumbnail}
-          resizeMode="cover"
-        />
-
-        {/* Info */}
-        <Box flex={1}>
-          <Text variant="bodyBold" numberOfLines={1}>
-            {item.song.title}
-          </Text>
-          <Text variant="caption" color="textMuted" numberOfLines={1} marginTop="xxs">
-            {item.song.artist}
-          </Text>
-
-          <Box flexDirection="row" alignItems="center" marginTop="xs" gap="s">
+    <>
+      <GlassCard padding="m" marginBottom="s">
+        <Box flexDirection="row" alignItems="center">
+          {/* Tappable Song Info */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setIsDetailsVisible(true)}
+            style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
+          >
+            {/* Position Number */}
             <Box
-              backgroundColor="secondaryGlow"
-              paddingHorizontal="xs"
-              paddingVertical="xxs"
-              borderRadius="s"
-              flexDirection="row"
+              width={32}
+              height={32}
+              borderRadius="m"
+              backgroundColor="primaryGlow"
               alignItems="center"
+              justifyContent="center"
+              marginRight="s"
+              borderWidth={1}
+              borderColor="primaryGlow"
             >
-              <Text variant="caption" color="secondary" fontWeight="700">
-                🎤 {item.singerName}
+              <Text variant="captionBold" color="primaryLight">
+                #{item.position}
               </Text>
             </Box>
-            <Text variant="caption" color="textSubtle" fontFamily="monospace">
-              {item.song.durationFormatted}
-            </Text>
-          </Box>
-        </Box>
+
+            {/* Thumbnail */}
+            <Image
+              source={{ uri: item.song.thumbnailUrl }}
+              style={styles.thumbnail}
+              resizeMode="cover"
+            />
+
+            {/* Info */}
+            <Box flex={1}>
+              <Text variant="bodyBold" numberOfLines={1}>
+                {item.song.title}
+              </Text>
+              <Text variant="caption" color="textMuted" numberOfLines={1} marginTop="xxs">
+                {item.song.artist}
+              </Text>
+
+              <Box flexDirection="row" alignItems="center" marginTop="xs" gap="s">
+                <Box
+                  backgroundColor="secondaryGlow"
+                  paddingHorizontal="xs"
+                  paddingVertical="xxs"
+                  borderRadius="s"
+                  flexDirection="row"
+                  alignItems="center"
+                >
+                  <Text variant="caption" color="secondary" fontWeight="700">
+                    🎤 {item.singerName}
+                  </Text>
+                </Box>
+                <Text variant="caption" color="textSubtle" fontFamily="monospace">
+                  {item.song.durationFormatted}
+                </Text>
+              </Box>
+            </Box>
+          </TouchableOpacity>
 
         {/* Host Reorder/Remove Controls */}
         {isHost && (
@@ -106,7 +117,16 @@ export const QueueItemCard: React.FC<QueueItemCardProps> = ({
         )}
       </Box>
     </GlassCard>
-  );
+
+    <SongDetailsModal
+      visible={isDetailsVisible}
+      songItem={item}
+      onClose={() => setIsDetailsVisible(false)}
+      badgeLabel={`QUEUE #${item.position}`}
+      badgeColor="primary"
+    />
+  </>
+);
 };
 
 const styles = StyleSheet.create({

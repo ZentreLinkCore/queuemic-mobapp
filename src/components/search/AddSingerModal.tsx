@@ -27,7 +27,7 @@ export const AddSingerModal: React.FC<AddSingerModalProps> = ({
   if (!song) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
       <Box flex={1} style={styles.overlay} justifyContent="center" alignItems="center" padding="xl">
         <GlassCard highlight accentColor="primary" style={styles.card} padding="xl">
           <Box

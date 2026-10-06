@@ -9,6 +9,7 @@ import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { HostVideoPlayer } from '../components/player/HostVideoPlayer';
 import { PlaybackControls } from '../components/player/PlaybackControls';
+import { NextUpOverlay } from '../components/player/NextUpOverlay';
 import { QueueItemCard } from '../components/queue/QueueItemCard';
 import { EmptyQueueState } from '../components/queue/EmptyQueueState';
 import { MemberListSheet } from '../components/room/MemberListSheet';
@@ -235,25 +236,30 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
           ]}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <Box
-              flexDirection="row"
-              justifyContent="space-between"
-              alignItems="center"
-              marginVertical="m"
-            >
-              <Box>
-                <Text variant="h3">Up Next in Queue</Text>
-                <Text variant="caption" color="textMuted" marginTop="xxs">
-                  {queue.length} songs waiting
-                </Text>
-              </Box>
+            <Box>
+              <NextUpOverlay nextItem={nextSong} />
 
-              <NeonButton
-                title="+ Add Song"
-                size="sm"
-                variant="primary"
-                onPress={() => setIsSearchModalVisible(true)}
-              />
+              <Box
+                flexDirection="row"
+                justifyContent="space-between"
+                alignItems="center"
+                marginTop="s"
+                marginBottom="m"
+              >
+                <Box>
+                  <Text variant="h3">Up Next in Queue</Text>
+                  <Text variant="caption" color="textMuted" marginTop="xxs">
+                    {queue.length} songs waiting
+                  </Text>
+                </Box>
+
+                <NeonButton
+                  title="+ Add Song"
+                  size="sm"
+                  variant="primary"
+                  onPress={() => setIsSearchModalVisible(true)}
+                />
+              </Box>
             </Box>
           }
           renderItem={({ item }) => <QueueItemCard item={item} isHost={false} />}
