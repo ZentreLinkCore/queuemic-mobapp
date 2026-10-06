@@ -214,7 +214,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
         />
       )}
 
-      {/* Embedded Video Lyrics Output (Preserved seamlessly without resetting on Fullscreen toggle) */}
+      {/* Embedded Edge-to-Edge Video Lyrics Player & Controls Deck */}
       <View style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}>
         <HostVideoPlayer
           currentSong={currentPlaying}
@@ -236,6 +236,21 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
             setDuration(d);
           }}
         />
+
+        {!isFullscreen && (
+          <PlaybackControls
+            currentSong={currentPlaying}
+            playbackState={playbackState}
+            onPlayPause={handlePlayPause}
+            onSkip={handleSkip}
+            onSeek={handleSeek}
+            onToggleFullscreen={toggleFullscreen}
+            isFullscreen={false}
+            currentTimeSeconds={currentTimeSeconds}
+            durationSeconds={durationSeconds}
+            isHost={true}
+          />
+        )}
       </View>
 
       {/* Queue List (Retained in memory with zero remount latency) */}
@@ -246,18 +261,6 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
           contentContainerStyle={styles.content}
           ListHeaderComponent={
             <View>
-              {/* Playback Control HUD */}
-              <PlaybackControls
-                playbackState={playbackState}
-                onPlayPause={handlePlayPause}
-                onSkip={handleSkip}
-                onSeek={handleSeek}
-                onToggleFullscreen={toggleFullscreen}
-                isFullscreen={false}
-                currentTimeSeconds={currentTimeSeconds}
-                durationSeconds={durationSeconds}
-              />
-
               {/* Up Next Banner */}
               <NextUpOverlay nextItem={nextSong} />
 
@@ -337,11 +340,13 @@ const styles = StyleSheet.create({
     display: 'none',
   },
   playerWrapperNormal: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    backgroundColor: '#000000',
   },
   content: {
     padding: 16,
+    paddingTop: 8,
     paddingBottom: 40,
   },
   fullscreenContent: {

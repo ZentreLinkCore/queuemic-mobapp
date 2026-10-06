@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity, Platform, AppState } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Play, Pause, SkipForward, Minimize2 } from 'lucide-react-native';
 import { colors } from '../../theme/colors';
 import { KaraokeQueueItem, PlaybackState, PlaybackSyncAnchor } from '../../types';
 
@@ -481,24 +482,6 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
 
   return (
     <View style={[styles.container, isFullscreen && styles.fullscreenContainer]}>
-      {/* Sleek Stage Header Bar (Only in normal mode) */}
-      {!isFullscreen && (
-        <View style={styles.topSingerBanner}>
-          <View style={styles.singerBadge}>
-            <View style={styles.liveIndicator} />
-            <Text style={styles.singerTagText}>ON STAGE: {singerName}</Text>
-          </View>
-          <View style={styles.songMeta}>
-            <Text style={styles.songTitleText} numberOfLines={1}>
-              {songTitle}
-            </Text>
-            <Text style={styles.songArtistText} numberOfLines={1}>
-              {songArtist}
-            </Text>
-          </View>
-        </View>
-      )}
-
       {/* Video Viewport (Continuously Mounted Across Fullscreen Toggles) */}
       <View style={[styles.playerWrapper, isFullscreen ? styles.fullscreenPlayerWrapper : { height: playerHeight }]}>
         {Platform.OS === 'web' ? (
@@ -635,12 +618,16 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
                   style={[styles.miniPlayBtn, isPlaying ? styles.miniPauseBtn : styles.miniPlayBtnActive]}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.miniPlayIcon}>{isPlaying ? '⏸' : '▶'}</Text>
+                  {isPlaying ? (
+                    <Pause size={17} color="#FFFFFF" fill="#FFFFFF" strokeWidth={2} />
+                  ) : (
+                    <Play size={17} color="#FFFFFF" fill="#FFFFFF" strokeWidth={2} />
+                  )}
                 </TouchableOpacity>
               )}
               {onSkip && (
                 <TouchableOpacity onPress={onSkip} style={styles.miniSkipBtn} activeOpacity={0.7}>
-                  <Text style={styles.miniSkipIcon}>⏭</Text>
+                  <SkipForward size={14} color="#FFFFFF" fill="#FFFFFF" strokeWidth={2} />
                   <Text style={styles.miniSkipText}>Next</Text>
                 </TouchableOpacity>
               )}
@@ -651,7 +638,8 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
                   activeOpacity={0.7}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Text style={styles.exitFullscreenBottomText}>⊡ Exit</Text>
+                  <Minimize2 size={13} color="#FF8888" strokeWidth={2.5} />
+                  <Text style={styles.exitFullscreenBottomText}>Exit</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -668,17 +656,8 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    backgroundColor: '#05050A',
-    borderRadius: 18,
+    backgroundColor: '#000000',
     overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: 'rgba(139, 92, 246, 0.4)',
-    marginBottom: 12,
-    shadowColor: '#8B5CF6',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    elevation: 8,
   },
   fullscreenContainer: {
     flex: 1,
@@ -881,10 +860,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   miniPlayBtnActive: {
-    backgroundColor: colors.success,
+    backgroundColor: '#10B981',
   },
   miniPauseBtn: {
-    backgroundColor: colors.primary,
+    backgroundColor: '#F43F5E',
   },
   miniPlayIcon: {
     fontSize: 16,

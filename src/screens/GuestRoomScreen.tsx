@@ -7,7 +7,7 @@ import { RootStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { HostVideoPlayer } from '../components/player/HostVideoPlayer';
-import { GuestPlaybackBar } from '../components/player/GuestPlaybackBar';
+import { PlaybackControls } from '../components/player/PlaybackControls';
 import { QueueItemCard } from '../components/queue/QueueItemCard';
 import { EmptyQueueState } from '../components/queue/EmptyQueueState';
 import { MemberListSheet } from '../components/room/MemberListSheet';
@@ -151,7 +151,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
         />
       )}
 
-      {/* Embedded YouTube Karaoke Video Player (Host Controlled Stream) */}
+      {/* Embedded Edge-to-Edge YouTube Karaoke Video Player & Synchronized Playback Deck */}
       <View style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}>
         <HostVideoPlayer
           currentSong={currentPlaying}
@@ -170,6 +170,21 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
             setDuration(d);
           }}
         />
+
+        {!isFullscreen && (
+          <PlaybackControls
+            currentSong={currentPlaying}
+            playbackState={playbackState}
+            onPlayPause={canControlPlayback ? handlePlayPause : undefined}
+            onSkip={canControlPlayback ? handleSkip : undefined}
+            onToggleFullscreen={toggleFullscreen}
+            isFullscreen={false}
+            currentTimeSeconds={currentTimeSeconds}
+            durationSeconds={durationSeconds}
+            canControlPlayback={canControlPlayback}
+            isHost={false}
+          />
+        )}
       </View>
 
       {/* Queue List */}
@@ -179,32 +194,17 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.content}
           ListHeaderComponent={
-            <View>
-              {/* Synchronized Guest Playback Progress Bar */}
-              <GuestPlaybackBar
-                currentSong={currentPlaying}
-                playbackState={playbackState}
-                currentTimeSeconds={currentTimeSeconds}
-                durationSeconds={durationSeconds}
-                onToggleFullscreen={toggleFullscreen}
-                isFullscreen={isFullscreen}
-                canControlPlayback={canControlPlayback}
-                onPlayPause={canControlPlayback ? handlePlayPause : undefined}
-                onSkip={canControlPlayback ? handleSkip : undefined}
-              />
-
-              <View style={styles.queueHeaderRow}>
-                <View>
-                  <Text style={styles.queueTitle}>Up Next in Queue</Text>
-                  <Text style={styles.queueSubtitle}>{queue.length} songs waiting</Text>
-                </View>
-
-                <NeonButton
-                  title="+ Add Song"
-                  size="sm"
-                  onPress={() => setIsSearchModalVisible(true)}
-                />
+            <View style={styles.queueHeaderRow}>
+              <View>
+                <Text style={styles.queueTitle}>Up Next in Queue</Text>
+                <Text style={styles.queueSubtitle}>{queue.length} songs waiting</Text>
               </View>
+
+              <NeonButton
+                title="+ Add Song"
+                size="sm"
+                onPress={() => setIsSearchModalVisible(true)}
+              />
             </View>
           }
           renderItem={({ item }) => (
@@ -247,11 +247,13 @@ const styles = StyleSheet.create({
     display: 'none',
   },
   playerWrapperNormal: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    backgroundColor: '#000000',
   },
   content: {
     padding: 16,
+    paddingTop: 8,
     paddingBottom: 28,
   },
   headerActions: {
