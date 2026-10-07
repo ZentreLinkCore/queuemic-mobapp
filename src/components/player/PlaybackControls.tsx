@@ -1,9 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Play, Pause, SkipForward, RotateCcw, Maximize2, Minimize2 } from 'lucide-react-native';
 import { colors } from '../../theme/colors';
 import { KaraokeQueueItem, PlaybackState } from '../../types';
+import { triggerHaptic, HapticStyle } from '../../utils/haptics';
 
 import { SongDetailsModal } from './SongDetailsModal';
 
@@ -53,11 +53,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   const [trackWidth, setTrackWidth] = React.useState(1);
 
   const handleSkipPress = () => {
-    try {
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-    } catch {}
+    triggerHaptic(HapticStyle.Medium);
     onSkip?.();
   };
 

@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity, Platform, AppState } from 'react-native';
 import { WebView } from 'react-native-webview';
-import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Play, Pause, SkipForward, Minimize2 } from 'lucide-react-native';
 import { colors } from '../../theme/colors';
 import { KaraokeQueueItem, PlaybackState, PlaybackSyncAnchor } from '../../types';
+import { triggerHaptic, HapticStyle } from '../../utils/haptics';
 
 // A follower seeks back to the room's position once it drifts further than this
 const DRIFT_TOLERANCE_SECONDS = 0.4;
@@ -529,11 +529,7 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   }, [seekTarget]);
 
   const handleSkipPress = () => {
-    try {
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-    } catch {}
+    triggerHaptic(HapticStyle.Medium);
     onSkip?.();
   };
 

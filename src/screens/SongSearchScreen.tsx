@@ -53,18 +53,27 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
   const guardSubmit = useSubmitGuard(500);
 
   useEffect(() => {
-    // One character is below the server's 2-character minimum: keep showing the previous results
-    if (debouncedQuery.trim().length === 1) return;
+    // One character is below the server's 2-character minimum: keep showing the previous results. A request still
+    // in flight from the previous query was just cancelled, so clear its loading state here
+    if (debouncedQuery.trim().length === 1) {
+      setLoading(false);
+      return;
+    }
 
     let isMounted = true;
     setLoading(true);
 
-    songApi.searchSongs(debouncedQuery, roomCode).then((res) => {
-      if (isMounted && res.success && res.data) {
-        setResults(res.data);
-        setLoading(false);
-      }
-    });
+    songApi
+      .searchSongs(debouncedQuery, roomCode)
+      .then((res) => {
+        if (isMounted && res.success && res.data) {
+          setResults(res.data);
+        }
+      })
+      .catch((err) => console.warn('⚠️ [Song Search Error]:', err))
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
 
     return () => {
       isMounted = false;

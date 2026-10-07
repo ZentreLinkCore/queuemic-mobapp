@@ -31,7 +31,7 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
         const roomScreen = auth.role === 'host' ? 'HostPlayer' : 'GuestRoom';
 
         // Ask the server before showing the room: walking into an ended room and being bounced straight
-        // back out looks like a glitch. The server also expires idle rooms on this very request.
+        // back out looks like a glitch. The server also expires rooms whose host is long gone on this very request.
         roomApi
           .getRoomDetails(roomCode)
           .then((res) => {

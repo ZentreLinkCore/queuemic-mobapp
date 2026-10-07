@@ -34,31 +34,27 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   const [isQrModalVisible, setIsQrModalVisible] = useState(false);
   const [isMemberListVisible, setIsMemberListVisible] = useState(false);
 
-  const [allowGuestReorder, setAllowGuestReorder] = useState(
-    currentRoom?.settings?.allow_guest_reorder ??
-      currentRoom?.settings?.allowGuestReorder ??
-      false
+  // Read straight from the store, which every room sync hydrates from the server: a member who joined late
+  // (or just became host) sees the real settings instead of defaults
+  const allowGuestReorder = Boolean(
+    currentRoom?.settings?.allow_guest_reorder ?? currentRoom?.settings?.allowGuestReorder ?? false
   );
-  const [allowGuestPlaybackControl, setAllowGuestPlaybackControl] = useState(
+  const allowGuestPlaybackControl = Boolean(
     currentRoom?.settings?.allow_guest_playback_control ??
       currentRoom?.settings?.allowGuestPlaybackControl ??
       false
   );
-  const [maxQueuePerUser, setMaxQueuePerUser] = useState<number | null>(
-    currentRoom?.settings?.max_queue_per_user ?? currentRoom?.settings?.maxQueuePerUser ?? null
-  );
+  const maxQueuePerUser: number | null =
+    currentRoom?.settings?.max_queue_per_user ?? currentRoom?.settings?.maxQueuePerUser ?? null;
   const [isClosing, setIsClosing] = useState(false);
 
   const isHost = role === 'host';
 
+  // Each control sends only its own setting, so it can never overwrite another one with a stale value
   const handleToggleGuestPlayback = async (value: boolean) => {
-    setAllowGuestPlaybackControl(value);
     updateRoomSettings({ allow_guest_playback_control: value, allowGuestPlaybackControl: value });
     try {
-      await roomApi.updateSettings(roomCode, {
-        allow_guest_reorder: allowGuestReorder,
-        allow_guest_playback_control: value,
-      });
+      await roomApi.updateSettings(roomCode, { allow_guest_playback_control: value });
     } catch (e) {
       console.warn('⚠️ [Update Settings Error]:', e);
     }
@@ -72,7 +68,6 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
         : maxQueuePerUser + step < 1 ? null : Math.min(50, maxQueuePerUser + step);
     if (next === maxQueuePerUser) return;
 
-    setMaxQueuePerUser(next);
     updateRoomSettings({ max_queue_per_user: next, maxQueuePerUser: next });
     try {
       await roomApi.updateSettings(roomCode, { max_queue_per_user: next });
@@ -82,13 +77,9 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const handleToggleGuestReorder = async (value: boolean) => {
-    setAllowGuestReorder(value);
     updateRoomSettings({ allow_guest_reorder: value, allowGuestReorder: value });
     try {
-      await roomApi.updateSettings(roomCode, {
-        allow_guest_reorder: value,
-        allow_guest_playback_control: allowGuestPlaybackControl,
-      });
+      await roomApi.updateSettings(roomCode, { allow_guest_reorder: value });
     } catch (e) {
       console.warn('⚠️ [Update Settings Error]:', e);
     }

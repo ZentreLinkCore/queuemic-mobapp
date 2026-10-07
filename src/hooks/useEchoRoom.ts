@@ -199,6 +199,13 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
 
         await syncNowPlaying(queue);
 
+        // Settings otherwise arrive only as live room.settings_updated events: load the server's copy so a member
+        // who joined after a change (or just became host) gates controls and shows Settings correctly
+        const roomRes = await roomApi.getRoomDetails(normalizedCode);
+        if (roomRes.success && roomRes.data?.settings) {
+          useRoomStore.getState().updateRoomSettings(roomRes.data.settings);
+        }
+
         const membersRequestedAt = Date.now();
         const membersRes = await roomApi.getRoomMembers(normalizedCode);
         if (membersRes.success && Array.isArray(membersRes.data)) {
@@ -274,7 +281,7 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
 
     channel.listen('.room.closed', (event: any) => {
       console.log(`🛑 [Room Closed] Room ${normalizedCode} ended. Exiting session...`);
-      // The server says why: closed by the host, or expired after a stretch with no songs
+      // The server says why: closed by the host, or expired because the host was away too long
       autoExitRoomSession(event?.message || 'The host has ended this party session.');
     });
 

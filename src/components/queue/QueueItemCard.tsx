@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Image, TouchableOpacity, StyleSheet, Platform, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { Image, TouchableOpacity, StyleSheet, View } from 'react-native';
+import { triggerHaptic, HapticStyle } from '../../utils/haptics';
 import { Box, Text } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { KaraokeQueueItem } from '../../types';
@@ -29,14 +29,6 @@ export const QueueItemCard: React.FC<QueueItemCardProps> = ({
 }) => {
   const [isDetailsVisible, setIsDetailsVisible] = useState(false);
 
-  const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.impactAsync(style).catch(() => {});
-      } catch {}
-    }
-  };
-
   const handleMoveUp = () => {
     triggerHaptic();
     onMoveUp?.();
@@ -48,12 +40,12 @@ export const QueueItemCard: React.FC<QueueItemCardProps> = ({
   };
 
   const handleMoveTop = () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    triggerHaptic(HapticStyle.Medium);
     onMoveTop?.();
   };
 
   const handleRemove = () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    triggerHaptic(HapticStyle.Medium);
     onRemove?.();
   };
 
