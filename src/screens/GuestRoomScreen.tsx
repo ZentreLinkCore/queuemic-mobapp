@@ -16,13 +16,16 @@ import { MemberListSheet } from '../components/room/MemberListSheet';
 import { SongSearchModal } from '../components/search/SongSearchModal';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
 import { useEchoRoom } from '../hooks/useEchoRoom';
 import { roomApi } from '../api/roomApi';
+import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
 import { autoExitRoomSession } from '../navigation/navigationRef';
+import { KaraokeQueueItem } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GuestRoom'>;
 
@@ -36,7 +39,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     setMembers,
     leaveRoom,
   } = useRoomStore();
-  const { currentPlaying, queue } = useQueueStore();
+  const { nickname: currentNickname } = useAuthStore();
+  const { currentPlaying, queue, moveItem } = useQueueStore();
   const {
     state: playbackState,
     isFullscreen,
@@ -51,6 +55,12 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const [isMemberListVisible, setIsMemberListVisible] = useState(false);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
+
+  const canReorder = Boolean(
+    currentRoom?.settings?.allow_guest_reorder ??
+    currentRoom?.settings?.allowGuestReorder ??
+    false
+  );
 
   useKeepAwakeHost(true);
   useEchoRoom(roomCode);
@@ -115,6 +125,16 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
       await playbackApi.skipSong(roomCode);
     } catch (err) {
       console.warn('⚠️ [Guest Skip Song Error]:', err);
+    }
+  };
+
+  const handleMoveQueueItem = async (queueId: number, direction: 'up' | 'down' | 'top' | 'bottom') => {
+    if (!canReorder) return;
+    moveItem(queueId, direction);
+    try {
+      await queueApi.moveQueueItem(roomCode, queueId, { direction });
+    } catch (err) {
+      console.warn('⚠️ [Guest Move Queue Error]:', err);
     }
   };
 
@@ -224,7 +244,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
         )}
       </Box>
 
-      {/* Queue List */}
+      {/* Queue List with Modern Reorder Buttons */}
       <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
         <FlatList
           data={queue}
@@ -248,7 +268,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
                 <Box>
                   <Text variant="h3">Up Next in Queue</Text>
                   <Text variant="caption" color="textMuted" marginTop="xxs">
-                    {queue.length} songs waiting
+                    {canReorder ? 'Reorder songs or jump to Top' : `${queue.length} songs waiting`}
                   </Text>
                 </Box>
 
@@ -261,7 +281,17 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
               </Box>
             </Box>
           }
-          renderItem={({ item }) => <QueueItemCard item={item} isHost={false} />}
+          renderItem={({ item, index }) => (
+            <QueueItemCard
+              item={item}
+              canReorder={canReorder}
+              canMoveUp={index > 0}
+              canMoveDown={index < queue.length - 1}
+              onMoveUp={() => handleMoveQueueItem(item.id, 'up')}
+              onMoveDown={() => handleMoveQueueItem(item.id, 'down')}
+              onMoveTop={() => handleMoveQueueItem(item.id, 'top')}
+            />
+          )}
           ListEmptyComponent={
             <EmptyQueueState onSearchPress={() => setIsSearchModalVisible(true)} />
           }

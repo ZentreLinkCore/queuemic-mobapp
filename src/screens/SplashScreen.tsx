@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Platform } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { Mic } from 'lucide-react-native';
@@ -80,26 +80,18 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
       padding="xl"
     >
       <Box
-        width={110}
-        height={110}
+        width={100}
+        height={100}
         borderRadius="round"
-        backgroundColor="primaryGlow"
+        backgroundColor="surfaceElevated"
         borderWidth={2}
-        borderColor="primary"
+        borderColor="primaryGlow"
         alignItems="center"
         justifyContent="center"
         marginBottom="xl"
         style={styles.glowCircle}
       >
-        <Text
-          fontSize={48}
-          style={{
-            textAlign: 'center',
-            includeFontPadding: false,
-          }}
-        >
-          🎤
-        </Text>
+        <Text style={styles.emojiText}>🎙️</Text>
       </Box>
 
       <Text variant="hero" letterSpacing={3} marginBottom="xs">
@@ -131,8 +123,17 @@ const styles = StyleSheet.create({
   glowCircle: {
     shadowColor: '#8B5CF6',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.6,
+    shadowOpacity: 0.5,
     shadowRadius: 24,
     elevation: 10,
+    overflow: 'visible',
+  },
+  emojiText: {
+    fontSize: 48,
+    lineHeight: Platform.select({ ios: 60, android: 62, default: 60 }),
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
+    overflow: 'visible',
   },
 });

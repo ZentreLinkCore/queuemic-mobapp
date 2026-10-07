@@ -12,8 +12,8 @@ const DRIFT_TOLERANCE_SECONDS = 0.4;
 const RESYNC_COOLDOWN_MS = 3000;
 // Upper bound for the learned "seek ahead" that compensates this device's buffering after a seek
 const MAX_SEEK_LEAD_SECONDS = 3;
-// YouTube flashes its title bar when playback (re)starts; keep our cover up until it has faded
-const REVEAL_DELAY_MS = 1200;
+// YouTube flashes its title bar and big play icon when playback (re)starts; keep our cover up until it has completely vanished
+const REVEAL_DELAY_MS = 2000;
 
 type VideoPhase = 'loading' | 'playing' | 'paused' | 'ended';
 
@@ -85,9 +85,30 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; background: #000000 !important; }
     html, body { width: 100vw; height: 100vh; overflow: hidden; background: #000000 !important; }
-    #player-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; background: #000000; }
-    /* Taps never reach YouTube: no tap-to-pause and no title/"More videos" overlays */
-    iframe, #player { width: 100% !important; height: 100% !important; border: none !important; pointer-events: none !important; }
+    #player-container {
+      width: 100vw;
+      height: 100vh;
+      position: absolute;
+      top: 0;
+      left: 0;
+      overflow: hidden;
+      background: #000000 !important;
+    }
+    /* Scale and shift outward to cleanly crop out top title bar, channel avatar, share icon, and bottom end-cards */
+    iframe, #player {
+      width: 128% !important;
+      height: 128% !important;
+      position: absolute !important;
+      top: -14% !important;
+      left: -14% !important;
+      border: none !important;
+      pointer-events: none !important;
+      transition: opacity 0.2s ease;
+    }
+    .hide-player {
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
   </style>
 </head>
 <body>
@@ -118,6 +139,8 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
           'disablekb': 1,
           'fs': 0,
           'iv_load_policy': 3,
+          'cc_load_policy': 0,
+          'showinfo': 0,
           'start': ${startTimeSec}
         },
         events: {
@@ -141,8 +164,17 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
 
     function onPlayerStateChange(event) {
       if (event.data === YT.PlayerState.ENDED) {
+        try {
+          var p = document.getElementById('player');
+          if (p) p.classList.add('hide-player');
+          if (player && player.stopVideo) player.stopVideo();
+        } catch(e) {}
         postMsg({ type: 'ended' });
       } else if (event.data === YT.PlayerState.PLAYING) {
+        try {
+          var p = document.getElementById('player');
+          if (p) p.classList.remove('hide-player');
+        } catch(e) {}
         postMsg({ type: 'playing' });
       } else if (event.data === YT.PlayerState.PAUSED) {
         postMsg({ type: 'paused' });
@@ -487,13 +519,27 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
         {Platform.OS === 'web' ? (
           // The YouTube IFrame API mounts its iframe inside this node (see the web player effect)
           <div
-            ref={webContainerRef}
             style={{
               width: '100%',
               height: '100%',
               backgroundColor: '#000000',
+              overflow: 'hidden',
+              position: 'relative',
             }}
-          />
+          >
+            <div
+              ref={webContainerRef}
+              style={{
+                width: '128%',
+                height: '128%',
+                position: 'absolute',
+                top: '-14%',
+                left: '-14%',
+                backgroundColor: '#000000',
+                pointerEvents: 'none',
+              }}
+            />
+          </div>
         ) : (
           <WebView
             ref={webViewRef}

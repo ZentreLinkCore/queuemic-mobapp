@@ -98,7 +98,8 @@ export interface AddQueuePayload {
 }
 
 export interface MoveQueuePayload {
-  direction: 'up' | 'down';
+  direction?: 'up' | 'down' | 'top' | 'bottom';
+  target_position?: number;
 }
 
 export interface ApiResponse<T> {

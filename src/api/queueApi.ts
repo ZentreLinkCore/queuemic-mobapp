@@ -45,6 +45,7 @@ export const queueApi = {
       `/rooms/${roomCode}/queue/${queueId}/move`,
       {
         direction: payload.direction,
+        target_position: payload.target_position,
       }
     );
     return response.data;

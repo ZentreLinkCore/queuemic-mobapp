@@ -26,7 +26,7 @@ import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
 import { roomApi } from '../api/roomApi';
 import { autoExitRoomSession } from '../navigation/navigationRef';
-import { RoomMember } from '../types';
+import { RoomMember, KaraokeQueueItem } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HostPlayer'>;
 
@@ -154,7 +154,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  const handleMoveItem = async (queueId: number, direction: 'up' | 'down') => {
+  const handleMoveQueueItem = async (queueId: number, direction: 'up' | 'down' | 'top' | 'bottom') => {
     moveItem(queueId, direction);
     try {
       await queueApi.moveQueueItem(roomCode, queueId, { direction });
@@ -296,7 +296,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
         )}
       </Box>
 
-      {/* Queue List */}
+      {/* Queue List with Modern Reorder Buttons */}
       <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
         <FlatList
           data={queue}
@@ -335,11 +335,12 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
           renderItem={({ item, index }) => (
             <QueueItemCard
               item={item}
-              isHost={true}
+              canReorder={true}
               canMoveUp={index > 0}
               canMoveDown={index < queue.length - 1}
-              onMoveUp={() => handleMoveItem(item.id, 'up')}
-              onMoveDown={() => handleMoveItem(item.id, 'down')}
+              onMoveUp={() => handleMoveQueueItem(item.id, 'up')}
+              onMoveDown={() => handleMoveQueueItem(item.id, 'down')}
+              onMoveTop={() => handleMoveQueueItem(item.id, 'top')}
               onRemove={() => handleRemoveItem(item.id)}
             />
           )}
