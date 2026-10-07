@@ -25,7 +25,8 @@ if (typeof window !== 'undefined') {
 }
 
 let echoInstance: any = null;
-let activeWsHost = '';
+// Which server the live connection points at (see describeConnection)
+let activeConnection = '';
 
 // Room hooks re-subscribe when the connection is rebuilt — e.g. the backend's Reverb config arrived after a
 // room had already joined on the fallback host. Without this, that room is left on a disconnected socket.
@@ -39,12 +40,22 @@ export function onEchoReset(listener: () => void): () => void {
 }
 
 let serverConfig: {
+  broadcaster?: 'reverb' | 'pusher';
   key?: string;
+  cluster?: string;
   host?: string;
   port?: number;
   scheme?: string;
   useTLS?: boolean;
 } | null = null;
+
+// Identifies the server a backend config points at, to tell whether a running connection must be rebuilt.
+// Empty when the config does not name one.
+function describeConnection(config: typeof serverConfig): string {
+  if (config?.broadcaster === 'pusher') return `pusher:${config.cluster || 'mt1'}:${config.key}`;
+  const host = (config?.host || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  return host ? `reverb:${host}` : '';
+}
 
 let isFetchingConfig = false;
 
@@ -61,9 +72,9 @@ export async function fetchBroadcastingConfig(): Promise<any> {
       const data = await res.json();
       serverConfig = data;
       console.log('📡 [Broadcasting Config Loaded from Backend]:', serverConfig);
-      // Echo already connected on a fallback host: rebuild it on the backend's host and let rooms re-subscribe
-      const configHost = (serverConfig?.host || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-      if (echoInstance && configHost && configHost !== activeWsHost) {
+      // Echo already connected using fallbacks: rebuild it on the backend's broadcaster and let rooms re-subscribe
+      const configConnection = describeConnection(serverConfig);
+      if (echoInstance && configConnection && configConnection !== activeConnection) {
         disconnectEcho();
         echoResetListeners.forEach((listener) => listener());
       }
@@ -93,51 +104,64 @@ export function getEcho(): any {
     // 2. Next: Explicit .env overrides
     // 3. Fallback: Sensible defaults
     const appKey = serverConfig?.key || process.env.EXPO_PUBLIC_REVERB_APP_KEY || '2n9ub0vuljc3wvqv0tgl';
-    
-    let wsHost = serverConfig?.host || process.env.EXPO_PUBLIC_REVERB_HOST || '';
-    let wsPort = serverConfig?.port ? Number(serverConfig.port) : Number(process.env.EXPO_PUBLIC_REVERB_PORT || '8082');
-    let forceTLS = serverConfig?.useTLS ?? (serverConfig?.scheme === 'https');
+    const isPusher = serverConfig?.broadcaster === 'pusher';
+    let connectionOptions: Record<string, any>;
 
-    if (wsHost) {
-      wsHost = wsHost.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-      if (wsHost.includes('trycloudflare.com') || wsPort === 443 || process.env.EXPO_PUBLIC_REVERB_SCHEME === 'https') {
-        forceTLS = true;
-        wsPort = 443;
-      }
-    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      wsHost = window.location.hostname || 'localhost';
-      wsPort = 8082;
-      forceTLS = false;
+    if (isPusher) {
+      // Pusher Channels (hosted): pusher-js derives ws-<cluster>.pusher.com from the cluster
+      connectionOptions = { cluster: serverConfig?.cluster || 'mt1', forceTLS: true };
+      activeConnection = describeConnection(serverConfig);
     } else {
-      try {
-        const parsedUrl = new URL(API_BASE_URL);
-        wsHost = parsedUrl.hostname;
-        if (wsHost.includes('trycloudflare.com') || parsedUrl.protocol === 'https:') {
+      // Reverb (self-hosted)
+      let wsHost = serverConfig?.host || process.env.EXPO_PUBLIC_REVERB_HOST || '';
+      let wsPort = serverConfig?.port ? Number(serverConfig.port) : Number(process.env.EXPO_PUBLIC_REVERB_PORT || '8082');
+      let forceTLS = serverConfig?.useTLS ?? (serverConfig?.scheme === 'https');
+
+      if (wsHost) {
+        wsHost = wsHost.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+        if (wsHost.includes('trycloudflare.com') || wsPort === 443 || process.env.EXPO_PUBLIC_REVERB_SCHEME === 'https') {
           forceTLS = true;
           wsPort = 443;
-        } else {
+        }
+      } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        wsHost = window.location.hostname || 'localhost';
+        wsPort = 8082;
+        forceTLS = false;
+      } else {
+        try {
+          const parsedUrl = new URL(API_BASE_URL);
+          wsHost = parsedUrl.hostname;
+          if (wsHost.includes('trycloudflare.com') || parsedUrl.protocol === 'https:') {
+            forceTLS = true;
+            wsPort = 443;
+          } else {
+            wsPort = 8082;
+            forceTLS = false;
+          }
+        } catch (e) {
+          wsHost = '10.177.37.191';
           wsPort = 8082;
           forceTLS = false;
         }
-      } catch (e) {
-        wsHost = '10.177.37.191';
-        wsPort = 8082;
-        forceTLS = false;
       }
+
+      connectionOptions = {
+        cluster: 'mt1',
+        wsHost: wsHost,
+        wsPort: wsPort,
+        wssPort: wsPort,
+        forceTLS: forceTLS,
+        enabledTransports: ['ws', 'wss'],
+      };
+      activeConnection = `reverb:${wsHost}`;
     }
 
-    activeWsHost = wsHost;
     const authUrl = `${API_BASE_URL}/broadcasting/auth`;
 
     const PusherClass = resolveConstructor(PusherConstructor, 'Pusher');
     const pusherClient = new PusherClass(appKey, {
-      cluster: 'mt1',
-      wsHost: wsHost,
-      wsPort: wsPort,
-      wssPort: wsPort,
-      forceTLS: forceTLS,
+      ...connectionOptions,
       disableStats: true,
-      enabledTransports: ['ws', 'wss'],
       authorizer: (channel: any) => ({
         authorize: (socketId: string, callback: (error: any, authData?: any) => void) => {
           const token = useAuthStore.getState().token;
@@ -179,7 +203,7 @@ export function getEcho(): any {
     const EchoClass = resolveConstructor(EchoConstructor, 'Echo');
 
     echoInstance = new EchoClass({
-      broadcaster: 'reverb',
+      broadcaster: isPusher ? 'pusher' : 'reverb',
       client: pusherClient,
       Pusher: PusherClass,
     });
