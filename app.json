@@ -21,10 +21,15 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "androidStatusBar": {
-      "barStyle": "light-content",
-      "backgroundColor": "#0D0E15"
-    },
+    "plugins": [
+      [
+        "expo-status-bar",
+        {
+          "style": "light",
+          "backgroundColor": "#0D0E15"
+        }
+      ]
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     },
