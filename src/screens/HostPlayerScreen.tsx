@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import { FlatList, TouchableOpacity, StyleSheet, Alert, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import { TransferHostModal } from '../components/room/TransferHostModal';
 import { SongSearchModal } from '../components/search/SongSearchModal';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
@@ -25,7 +26,7 @@ import { useEchoRoom } from '../hooks/useEchoRoom';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
 import { roomApi } from '../api/roomApi';
-import { autoExitRoomSession } from '../navigation/navigationRef';
+import { autoExitRoomSession, switchRoomScreen } from '../navigation/navigationRef';
 import { RoomMember, KaraokeQueueItem } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HostPlayer'>;
@@ -116,11 +117,25 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const nextSong = queue.length > 0 ? queue[0] : null;
 
-  const handleTransferHost = () => {
-    if (targetMemberForTransfer) {
-      setTargetMemberForTransfer(null);
-      setIsMemberListVisible(false);
-      navigation.replace('GuestRoom', { roomCode });
+  const handleTransferHost = async () => {
+    if (!targetMemberForTransfer) return;
+    const target = targetMemberForTransfer;
+    setTargetMemberForTransfer(null);
+    setIsMemberListVisible(false);
+
+    try {
+      await roomApi.transferHost(roomCode, target.id);
+      // This device is a guest now; the host.transferred broadcast moves the new host's device
+      useAuthStore.getState().setRole('guest');
+      switchRoomScreen(roomCode, 'guest');
+    } catch (err: any) {
+      console.warn('⚠️ [Transfer Host Error]:', err);
+      const message = err?.message || 'Could not transfer host controls. Check your connection and try again.';
+      if (Platform.OS === 'web') {
+        window.alert(message);
+      } else {
+        Alert.alert('Host not transferred', message);
+      }
     }
   };
 
@@ -151,6 +166,16 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       await playbackApi.skipSong(roomCode);
     } catch (err) {
       console.warn('⚠️ [Skip Song API Error]:', err);
+    }
+  };
+
+  // A song that plays to the end is completed, not skipped: advance with /next
+  const handleSongEnd = async () => {
+    skipSong();
+    try {
+      await playbackApi.nextSong(roomCode);
+    } catch (err) {
+      console.warn('⚠️ [Next Song API Error]:', err);
     }
   };
 
@@ -263,7 +288,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
           currentSong={currentPlaying}
           playbackState={playbackState}
           isFullscreen={isFullscreen}
-          onSongEnd={handleSkip}
+          onSongEnd={handleSongEnd}
           onPlaybackStateChange={setPlaybackState}
           onToggleFullscreen={toggleFullscreen}
           onPlayPause={handlePlayPause}

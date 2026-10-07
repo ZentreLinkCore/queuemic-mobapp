@@ -100,7 +100,7 @@ export const QueueItemCard: React.FC<QueueItemCardProps> = ({
               </Text>
             </Box>
 
-            {/* Host Remove Button (Clean Top-Right Alignment) */}
+            {/* Remove Button — host, or the guest who queued the song (Clean Top-Right Alignment) */}
             {onRemove && (
               <TouchableOpacity
                 onPress={handleRemove}

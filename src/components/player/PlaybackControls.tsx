@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Play, Pause, SkipForward, RotateCcw, Maximize2, Minimize2 } from 'lucide-react-native';
 import { colors } from '../../theme/colors';
 import { KaraokeQueueItem, PlaybackState } from '../../types';
@@ -50,6 +51,15 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
       ? Math.min(100, Math.max(0, (currentTimeSeconds / durationSeconds) * 100))
       : 0;
   const [trackWidth, setTrackWidth] = React.useState(1);
+
+  const handleSkipPress = () => {
+    try {
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }
+    } catch {}
+    onSkip?.();
+  };
 
   const handleTrackPress = (event: any) => {
     if (!onSeek || !canControlPlayback || durationSeconds <= 0 || trackWidth <= 0) return;
@@ -189,7 +199,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             {/* Next / Skip Button */}
             {onSkip && (
               <TouchableOpacity
-                onPress={onSkip}
+                onPress={handleSkipPress}
                 style={styles.skipPillBtn}
                 activeOpacity={0.8}
               >

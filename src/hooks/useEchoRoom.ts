@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useRoomStore } from '../store/useRoomStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { getEcho, onEchoReset } from '../services/echo';
 import { syncServerClock, toLocalTime } from '../services/serverClock';
 import { normalizeQueueItem } from '../utils/normalizer';
-import { RoomMember, KaraokeQueueItem } from '../types';
+import { RoomMember, KaraokeQueueItem, MemberRole } from '../types';
 import { queueApi } from '../api/queueApi';
 import { roomApi } from '../api/roomApi';
 import { playbackApi } from '../api/playbackApi';
 import { API_BASE_URL } from '../api/client';
-import { autoExitRoomSession } from '../navigation/navigationRef';
+import { autoExitRoomSession, switchRoomScreen } from '../navigation/navigationRef';
 
 /**
  * Real-time room WebSocket listener hook (Laravel Reverb / Echo)
@@ -222,6 +223,26 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
 
     channel.listen('.member.left', (event: any) => {
       removeMember(event.id);
+    });
+
+    // Host handover: relabel roles, and move whichever device's role changed to the matching screen
+    // (the old host's own transfer request usually got there first; switchRoomScreen is a no-op then)
+    channel.listen('.host.transferred', (event: any) => {
+      const newHostId = Number(event.new_host_id);
+      if (!newHostId) return;
+
+      setMembers(
+        useRoomStore
+          .getState()
+          .members.map((m): RoomMember => ({ ...m, role: m.id === newHostId ? 'host' : 'guest' }))
+      );
+
+      const auth = useAuthStore.getState();
+      const myRole: MemberRole = auth.memberId === newHostId ? 'host' : 'guest';
+      if (auth.role !== myRole) {
+        auth.setRole(myRole);
+        switchRoomScreen(normalizedCode, myRole);
+      }
     });
 
     channel.listen('.room.closed', (event: any) => {

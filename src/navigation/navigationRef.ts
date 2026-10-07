@@ -3,6 +3,7 @@ import { RootStackParamList } from './types';
 import { useRoomStore } from '../store/useRoomStore';
 import { usePlaybackStore } from '../store/usePlaybackStore';
 import { useQueueStore } from '../store/useQueueStore';
+import { MemberRole } from '../types';
 import { Alert, Platform } from 'react-native';
 
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
@@ -14,6 +15,19 @@ export function navigateToHome() {
       routes: [{ name: 'Home' }],
     });
   }
+}
+
+/**
+ * After a host transfer, moves this device to the room screen matching its new role.
+ * No-op when already there, so the API response and the host.transferred broadcast can both call it.
+ */
+export function switchRoomScreen(roomCode: string, role: MemberRole) {
+  const target = role === 'host' ? 'HostPlayer' : 'GuestRoom';
+  if (!navigationRef.isReady() || navigationRef.getCurrentRoute()?.name === target) return;
+  navigationRef.resetRoot({
+    index: 0,
+    routes: [{ name: target, params: { roomCode } }],
+  });
 }
 
 /**

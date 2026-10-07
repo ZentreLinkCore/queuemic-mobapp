@@ -39,9 +39,6 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
       currentRoom?.settings?.allowGuestReorder ??
       false
   );
-  const [allowExplicit, setAllowExplicit] = useState(
-    currentRoom?.settings?.allow_explicit ?? currentRoom?.settings?.allowExplicit ?? true
-  );
   const [allowGuestPlaybackControl, setAllowGuestPlaybackControl] = useState(
     currentRoom?.settings?.allow_guest_playback_control ??
       currentRoom?.settings?.allowGuestPlaybackControl ??
@@ -57,7 +54,6 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
     try {
       await roomApi.updateSettings(roomCode, {
         allow_guest_reorder: allowGuestReorder,
-        allow_explicit: allowExplicit,
         allow_guest_playback_control: value,
       });
     } catch (e) {
@@ -71,21 +67,6 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
     try {
       await roomApi.updateSettings(roomCode, {
         allow_guest_reorder: value,
-        allow_explicit: allowExplicit,
-        allow_guest_playback_control: allowGuestPlaybackControl,
-      });
-    } catch (e) {
-      console.warn('⚠️ [Update Settings Error]:', e);
-    }
-  };
-
-  const handleToggleExplicit = async (value: boolean) => {
-    setAllowExplicit(value);
-    updateRoomSettings({ allow_explicit: value, allowExplicit: value });
-    try {
-      await roomApi.updateSettings(roomCode, {
-        allow_guest_reorder: allowGuestReorder,
-        allow_explicit: value,
         allow_guest_playback_control: allowGuestPlaybackControl,
       });
     } catch (e) {
@@ -243,8 +224,6 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               justifyContent="space-between"
               alignItems="center"
               paddingVertical="m"
-              borderBottomWidth={1}
-              borderBottomColor="surfaceBorder"
             >
               <Box flex={1} marginRight="m">
                 <Text variant="bodyBold">Allow Guests to Reorder</Text>
@@ -255,25 +234,6 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               <Switch
                 value={allowGuestReorder}
                 onValueChange={handleToggleGuestReorder}
-                trackColor={{ false: '#334155', true: theme.colors.primary }}
-              />
-            </Box>
-
-            <Box
-              flexDirection="row"
-              justifyContent="space-between"
-              alignItems="center"
-              paddingVertical="m"
-            >
-              <Box flex={1} marginRight="m">
-                <Text variant="bodyBold">Allow Explicit Song Titles</Text>
-                <Text variant="caption" color="textMuted" marginTop="xxs">
-                  Show unfiltered search results from catalog.
-                </Text>
-              </Box>
-              <Switch
-                value={allowExplicit}
-                onValueChange={handleToggleExplicit}
                 trackColor={{ false: '#334155', true: theme.colors.primary }}
               />
             </Box>

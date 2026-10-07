@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, Dimensions, TouchableOpacity, Platform, AppState } from 'react-native';
 import { WebView } from 'react-native-webview';
+import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Play, Pause, SkipForward, Minimize2 } from 'lucide-react-native';
 import { colors } from '../../theme/colors';
@@ -479,6 +480,15 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     }
   }, [seekTarget]);
 
+  const handleSkipPress = () => {
+    try {
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }
+    } catch {}
+    onSkip?.();
+  };
+
   const handleTrackPress = (event: any) => {
     // Seeking is host-only; a guest seeking locally would just drift from the room
     if (!onSeek || durationSeconds <= 0 || trackWidth <= 0) return;
@@ -672,7 +682,7 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
                 </TouchableOpacity>
               )}
               {onSkip && (
-                <TouchableOpacity onPress={onSkip} style={styles.miniSkipBtn} activeOpacity={0.7}>
+                <TouchableOpacity onPress={handleSkipPress} style={styles.miniSkipBtn} activeOpacity={0.7}>
                   <SkipForward size={14} color="#FFFFFF" fill="#FFFFFF" strokeWidth={2} />
                   <Text style={styles.miniSkipText}>Next</Text>
                 </TouchableOpacity>

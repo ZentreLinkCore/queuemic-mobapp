@@ -145,6 +145,7 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
               ]}
               value={roomName}
               onChangeText={setRoomName}
+              maxLength={50}
               placeholder={`e.g. ${storedNickname || 'Friday Night'} Lounge`}
               placeholderTextColor={theme.colors.textSubtle}
             />

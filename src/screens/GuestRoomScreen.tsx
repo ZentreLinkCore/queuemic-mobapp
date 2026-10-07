@@ -39,8 +39,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     setMembers,
     leaveRoom,
   } = useRoomStore();
-  const { nickname: currentNickname } = useAuthStore();
-  const { currentPlaying, queue, moveItem } = useQueueStore();
+  const { nickname: currentNickname, memberId } = useAuthStore();
+  const { currentPlaying, queue, moveItem, removeFromQueue } = useQueueStore();
   const {
     state: playbackState,
     isFullscreen,
@@ -135,6 +135,16 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
       await queueApi.moveQueueItem(roomCode, queueId, { direction });
     } catch (err) {
       console.warn('⚠️ [Guest Move Queue Error]:', err);
+    }
+  };
+
+  // Guests may remove only the songs they queued themselves (the server enforces the same rule)
+  const handleRemoveItem = async (queueId: number) => {
+    removeFromQueue(queueId);
+    try {
+      await queueApi.removeFromQueue(roomCode, queueId);
+    } catch (err) {
+      console.warn('⚠️ [Guest Remove Queue Error]:', err);
     }
   };
 
@@ -290,6 +300,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
               onMoveUp={() => handleMoveQueueItem(item.id, 'up')}
               onMoveDown={() => handleMoveQueueItem(item.id, 'down')}
               onMoveTop={() => handleMoveQueueItem(item.id, 'top')}
+              onRemove={item.requestedByMemberId === memberId ? () => handleRemoveItem(item.id) : undefined}
             />
           )}
           ListEmptyComponent={

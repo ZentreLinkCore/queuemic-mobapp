@@ -46,6 +46,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
+        maxLength={100}
         autoFocus={autoFocus}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}

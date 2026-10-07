@@ -85,7 +85,7 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleJoin = async () => {
-    if (!roomCode.trim() || roomCode.trim().length < 4) {
+    if (roomCode.trim().length !== 6) {
       setError('Please enter a valid 6-character room code');
       return;
     }
