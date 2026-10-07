@@ -1,6 +1,7 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
 import { RootStackParamList } from './types';
 import { useRoomStore } from '../store/useRoomStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { usePlaybackStore } from '../store/usePlaybackStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { MemberRole } from '../types';
@@ -28,6 +29,22 @@ export function switchRoomScreen(roomCode: string, role: MemberRole) {
     index: 0,
     routes: [{ name: target, params: { roomCode } }],
   });
+}
+
+// When this device last changed role, so a server answer requested before that change cannot undo it
+let ownRoleChangedAt = 0;
+
+/**
+ * The one place this device changes its own room role: after its own host transfer, on host.transferred,
+ * and when a re-sync finds the server disagrees (e.g. a transfer missed while the phone was locked).
+ * `knownAt` is when the server's answer was requested; one older than the last change is stale and ignored.
+ */
+export function applyOwnRole(roomCode: string, role: MemberRole, knownAt: number = Date.now()) {
+  const auth = useAuthStore.getState();
+  if (knownAt < ownRoleChangedAt || auth.role === role) return;
+  auth.setRole(role);
+  ownRoleChangedAt = Date.now();
+  switchRoomScreen(roomCode, role);
 }
 
 /**

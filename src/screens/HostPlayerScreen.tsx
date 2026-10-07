@@ -18,7 +18,6 @@ import { TransferHostModal } from '../components/room/TransferHostModal';
 import { SongSearchModal } from '../components/search/SongSearchModal';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
-import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
@@ -26,7 +25,7 @@ import { useEchoRoom } from '../hooks/useEchoRoom';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
 import { roomApi } from '../api/roomApi';
-import { autoExitRoomSession, switchRoomScreen } from '../navigation/navigationRef';
+import { autoExitRoomSession, applyOwnRole } from '../navigation/navigationRef';
 import { RoomMember, KaraokeQueueItem } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HostPlayer'>;
@@ -125,9 +124,8 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
     try {
       await roomApi.transferHost(roomCode, target.id);
-      // This device is a guest now; the host.transferred broadcast moves the new host's device
-      useAuthStore.getState().setRole('guest');
-      switchRoomScreen(roomCode, 'guest');
+      // This device is a guest now; the host.transferred broadcast (or its next re-sync) moves the new host's device
+      applyOwnRole(roomCode, 'guest');
     } catch (err: any) {
       console.warn('⚠️ [Transfer Host Error]:', err);
       const message = err?.message || 'Could not transfer host controls. Check your connection and try again.';

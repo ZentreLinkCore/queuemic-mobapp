@@ -34,7 +34,20 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
         // back out looks like a glitch. The server also expires idle rooms on this very request.
         roomApi
           .getRoomDetails(roomCode)
-          .then(() => navigation.replace(roomScreen, { roomCode }))
+          .then((res) => {
+            // The server decides who hosts: a host transfer this device missed while closed is applied here
+            const data: any = res?.data;
+            const hostMemberId = data?.host_member_id ?? data?.hostMemberId;
+            if (hostMemberId == null) {
+              navigation.replace(roomScreen, { roomCode });
+              return;
+            }
+            const role = hostMemberId === auth.memberId ? 'host' : 'guest';
+            if (role !== auth.role) {
+              useAuthStore.getState().setRole(role);
+            }
+            navigation.replace(role === 'host' ? 'HostPlayer' : 'GuestRoom', { roomCode });
+          })
           .catch((err: any) => {
             if (err?.code === 'ROOM_NOT_FOUND') {
               autoExitRoomSession(err?.message || 'Your previous party has ended.');

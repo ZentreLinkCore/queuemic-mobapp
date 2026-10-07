@@ -6,12 +6,12 @@ import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackS
 import { getEcho, onEchoReset } from '../services/echo';
 import { syncServerClock, toLocalTime } from '../services/serverClock';
 import { normalizeQueueItem } from '../utils/normalizer';
-import { RoomMember, KaraokeQueueItem, MemberRole } from '../types';
+import { RoomMember, KaraokeQueueItem } from '../types';
 import { queueApi } from '../api/queueApi';
 import { roomApi } from '../api/roomApi';
 import { playbackApi } from '../api/playbackApi';
 import { API_BASE_URL } from '../api/client';
-import { autoExitRoomSession, switchRoomScreen } from '../navigation/navigationRef';
+import { autoExitRoomSession, applyOwnRole } from '../navigation/navigationRef';
 
 /**
  * Real-time room WebSocket listener hook (Laravel Reverb / Echo)
@@ -195,9 +195,16 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
 
         await syncNowPlaying(queue);
 
+        const membersRequestedAt = Date.now();
         const membersRes = await roomApi.getRoomMembers(normalizedCode);
         if (membersRes.success && Array.isArray(membersRes.data)) {
           setMembers(membersRes.data);
+
+          // The server decides who hosts: picks up a host.transferred this device missed while offline
+          const me = membersRes.data.find((m) => m.id === useAuthStore.getState().memberId);
+          if (me?.role === 'host' || me?.role === 'guest') {
+            applyOwnRole(normalizedCode, me.role, membersRequestedAt);
+          }
         }
       } catch (e: any) {
         if (e?.code === 'ROOM_NOT_FOUND' || e?.status === 404 || e?.message?.includes('not found') || e?.message?.includes('closed')) {
@@ -208,6 +215,17 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     };
 
     fetchInitialSync();
+
+    // Events sent while the socket was down (network blip, locked phone) are never replayed: when it
+    // reconnects, re-read the room from the server instead of trusting what this device last heard
+    const connection = echo.connector?.pusher?.connection;
+    let hasBeenConnected = connection?.state === 'connected';
+    const resyncOnReconnect = ({ current }: { current: string }) => {
+      if (current !== 'connected') return;
+      if (hasBeenConnected) fetchInitialSync();
+      hasBeenConnected = true;
+    };
+    connection?.bind('state_change', resyncOnReconnect);
 
     channel.listen('.member.joined', (event: any) => {
       addMember({
@@ -226,7 +244,7 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     });
 
     // Host handover: relabel roles, and move whichever device's role changed to the matching screen
-    // (the old host's own transfer request usually got there first; switchRoomScreen is a no-op then)
+    // (the old host's own transfer request usually got there first; applyOwnRole is a no-op then)
     channel.listen('.host.transferred', (event: any) => {
       const newHostId = Number(event.new_host_id);
       if (!newHostId) return;
@@ -237,12 +255,7 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
           .members.map((m): RoomMember => ({ ...m, role: m.id === newHostId ? 'host' : 'guest' }))
       );
 
-      const auth = useAuthStore.getState();
-      const myRole: MemberRole = auth.memberId === newHostId ? 'host' : 'guest';
-      if (auth.role !== myRole) {
-        auth.setRole(myRole);
-        switchRoomScreen(normalizedCode, myRole);
-      }
+      applyOwnRole(normalizedCode, useAuthStore.getState().memberId === newHostId ? 'host' : 'guest');
     });
 
     channel.listen('.room.closed', (event: any) => {
@@ -258,6 +271,7 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     });
 
     return () => {
+      connection?.unbind('state_change', resyncOnReconnect);
       echo.leave(`room.${normalizedCode}`);
     };
   }, [roomCode, isHost, echoGeneration, setConnected, addMember, removeMember, setMembers, setQueue, setCurrentPlaying]);
