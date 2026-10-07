@@ -90,22 +90,25 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; background: #000000 !important; }
     html, body { width: 100vw; height: 100vh; overflow: hidden; background: #000000 !important; }
+    /* The largest centred 16:9 window that fits the WebView (portrait fullscreen included) */
     #player-container {
-      width: 100vw;
-      height: 100vh;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
       position: absolute;
-      top: 0;
-      left: 0;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
       overflow: hidden;
       background: #000000 !important;
     }
-    /* Scale and shift outward to cleanly crop out top title bar, channel avatar, share icon, and bottom end-cards */
+    /* A taller player behind that window: the video stays full width, while YouTube's title bar, channel avatar,
+       watermark and "More videos" strip sit in the black space above and below it, which is cropped away */
     iframe, #player {
-      width: 128% !important;
-      height: 128% !important;
+      width: 100% !important;
+      height: 150% !important;
       position: absolute !important;
-      top: -14% !important;
-      left: -14% !important;
+      top: -25% !important;
+      left: 0 !important;
       border: none !important;
       pointer-events: none !important;
       transition: opacity 0.2s ease;
@@ -273,8 +276,9 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   // Seconds to seek past the room position, learned from how long this device takes to resume after a seek
   const seekLeadRef = useRef(0.3);
   const awaitingSeekResultRef = useRef(false);
-  const screenWidth = Dimensions.get('window').width;
-  const playerHeight = Math.min(235, Math.round(screenWidth * (9 / 16)));
+  const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+  // Full-width 16:9, but never taller than 45% of the screen (landscape / TV)
+  const playerHeight = Math.min(Math.round(screenWidth * (9 / 16)), Math.round(screenHeight * 0.45));
 
   const isPlaying = playbackState === 'playing';
   const progressPercent =
@@ -284,6 +288,12 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
 
   const [showFullscreenHud, setShowFullscreenHud] = useState(false);
   const [trackWidth, setTrackWidth] = useState(1);
+  // Web: the browser refused unmuted autoplay, so the video runs muted until the user taps to unmute
+  const [webAutoMuted, setWebAutoMuted] = useState(false);
+  // Web host: never muted, so a blocked autoplay waits for a tap that starts it with sound instead
+  const [webNeedsTap, setWebNeedsTap] = useState(false);
+  const webAutoMutedRef = useRef(false);
+  const webCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const anchorForSong =
     syncAnchor && currentSong && syncAnchor.queueItemId === currentSong.id ? syncAnchor : null;
@@ -293,20 +303,45 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   // Read when a player is created or plays, so a new video starts with this device's current mute choice
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
+  const followHostRef = useRef(followHost);
+  followHostRef.current = followHost;
 
   // Built once per video — rebuilding it on play/pause or time changes would reload the WebView and restart the song
   const nativeHtml = useMemo(() => getYouTubeHtml(videoId, isPlaying, startSeconds, mutedRef.current), [videoId]);
 
   // Single control surface for both the web YT.Player and the native WebView player
+  // Browsers refuse unmuted autoplay without a user gesture and the player then just sits there. Shortly after a
+  // play request, check it really started: the host waits for a tap (never muted), guests retry muted (always allowed)
+  const verifyWebPlayback = () => {
+    if (webCheckTimerRef.current) clearTimeout(webCheckTimerRef.current);
+    webCheckTimerRef.current = setTimeout(() => {
+      const player = webPlayerRef.current;
+      if (!player || !playerStartRef.current.autoplay) return;
+      try {
+        const state = player.getPlayerState();
+        if (state === 1 || state === 3) return; // playing or buffering
+        if (!followHostRef.current) {
+          setWebNeedsTap(true);
+          return;
+        }
+        player.mute();
+        player.playVideo();
+        webAutoMutedRef.current = true;
+        setWebAutoMuted(true);
+      } catch (err) {}
+    }, 1500);
+  };
+
   const sendCommand = (command: PlayerCommand, seconds: number = 0) => {
     if (Platform.OS === 'web') {
       const player = webPlayerRef.current;
       if (!player) return;
       try {
         if (command === 'play') {
-          if (mutedRef.current) player.mute();
+          if (mutedRef.current || webAutoMutedRef.current) player.mute();
           else player.unMute();
           player.playVideo();
+          verifyWebPlayback();
         } else if (command === 'pause') {
           player.pauseVideo();
         } else {
@@ -386,6 +421,10 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
           onPlaybackStateChange?.('paused');
         }
         break;
+      case 'error':
+        // 2 bad id, 5 HTML5 error, 100 not found/private, 101/150 owner blocked embedding
+        console.warn(`⚠️ [YouTube Player Error] code=${(event as any).code} video=${videoId}`);
+        break;
       case 'timeupdate':
         onTimeUpdate?.(event.currentTime, event.duration);
         if (followHost) resyncToRoom(event.currentTime);
@@ -401,6 +440,9 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     let cancelled = false;
     let pollTimer: ReturnType<typeof setInterval> | undefined;
     const container = webContainerRef.current;
+    webAutoMutedRef.current = false;
+    setWebAutoMuted(false);
+    setWebNeedsTap(false);
     const emit = (event: PlayerEvent) => playerEventRef.current(event);
 
     loadYouTubeIframeApi().then((YT) => {
@@ -449,8 +491,12 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
               e.target.getIframe().style.pointerEvents = 'none';
             } catch (err) {}
             emit({ type: 'ready' });
+            // Browsers refuse unmuted autoplay without a user gesture: if nothing started, retry muted
+            // (always allowed) and offer a tap to unmute
+            verifyWebPlayback();
           },
           onStateChange: (e: any) => {
+            if (e.data === YT.PlayerState.PLAYING) setWebNeedsTap(false);
             if (e.data === YT.PlayerState.ENDED) emit({ type: 'ended' });
             else if (e.data === YT.PlayerState.PLAYING) emit({ type: 'playing' });
             else if (e.data === YT.PlayerState.PAUSED) emit({ type: 'paused' });
@@ -464,6 +510,7 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     return () => {
       cancelled = true;
       if (pollTimer) clearInterval(pollTimer);
+      if (webCheckTimerRef.current) clearTimeout(webCheckTimerRef.current);
       try {
         webPlayerRef.current?.destroy();
       } catch (e) {}
@@ -579,20 +626,35 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
               backgroundColor: '#000000',
               overflow: 'hidden',
               position: 'relative',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
+            {/* A 16:9 window onto a taller player: YouTube's title bar, watermark and "More videos" strip sit in the
+                extra height above and below the video, which is cropped away, so the video is never cut at the sides */}
             <div
-              ref={webContainerRef}
               style={{
-                width: '128%',
-                height: '128%',
-                position: 'absolute',
-                top: '-14%',
-                left: '-14%',
+                width: isFullscreen ? 'min(100%, calc(100vh * 16 / 9))' : `min(100%, ${Math.round(playerHeight * (16 / 9))}px)`,
+                aspectRatio: '16 / 9',
+                position: 'relative',
+                overflow: 'hidden',
                 backgroundColor: '#000000',
-                pointerEvents: 'none',
               }}
-            />
+            >
+              <div
+                ref={webContainerRef}
+                style={{
+                  width: '100%',
+                  height: '150%',
+                  position: 'absolute',
+                  top: '-25%',
+                  left: 0,
+                  backgroundColor: '#000000',
+                  pointerEvents: 'none',
+                }}
+              />
+            </div>
           </div>
         ) : (
           <WebView
@@ -653,6 +715,50 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
                 </Text>
               </>
             )}
+          </View>
+        )}
+
+        {/* Web host: autoplay was blocked; this tap is the gesture that lets the video start with sound */}
+        {Platform.OS === 'web' && webNeedsTap && (
+          <View style={styles.unmutePromptWrap} pointerEvents="box-none">
+            <TouchableOpacity
+              onPress={() => {
+                setWebNeedsTap(false);
+                try {
+                  webPlayerRef.current?.unMute();
+                  webPlayerRef.current?.setVolume(100);
+                  webPlayerRef.current?.playVideo();
+                } catch (e) {}
+              }}
+              style={styles.listenToggle}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Tap to start the video"
+            >
+              <Text style={styles.listenToggleText}>▶ Tap to start</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Web: browser blocked sound-on autoplay; this tap is the gesture that allows unmuting */}
+        {Platform.OS === 'web' && webAutoMuted && !muted && (
+          <View style={styles.unmutePromptWrap} pointerEvents="box-none">
+            <TouchableOpacity
+              onPress={() => {
+                webAutoMutedRef.current = false;
+                setWebAutoMuted(false);
+                try {
+                  webPlayerRef.current?.unMute();
+                  webPlayerRef.current?.setVolume(100);
+                } catch (e) {}
+              }}
+              style={styles.listenToggle}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Tap to unmute"
+            >
+              <Text style={styles.listenToggleText}>🔇 Tap to unmute</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -1082,6 +1188,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10, 10, 15, 0.78)',
     borderWidth: 1,
     borderColor: colors.borderLight,
+  },
+  unmutePromptWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 12,
+    alignItems: 'center',
   },
   listenToggleText: {
     color: colors.text,

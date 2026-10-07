@@ -22,6 +22,7 @@ import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
 import { useEchoRoom } from '../hooks/useEchoRoom';
+import { useAutoLandscapeFullscreen } from '../hooks/useAutoLandscapeFullscreen';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
 import { roomApi } from '../api/roomApi';
@@ -64,6 +65,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   useKeepAwakeHost(true);
   useEchoRoom(roomCode, true);
+  useAutoLandscapeFullscreen();
 
   useEffect(() => {
     resetPlayback();

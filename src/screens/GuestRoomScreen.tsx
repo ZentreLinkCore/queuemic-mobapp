@@ -21,6 +21,7 @@ import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
 import { useEchoRoom } from '../hooks/useEchoRoom';
+import { useAutoLandscapeFullscreen } from '../hooks/useAutoLandscapeFullscreen';
 import { roomApi } from '../api/roomApi';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
@@ -67,6 +68,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
   // The guest screen shows the video, so it stays awake only while a song is on stage
   useKeepAwakeHost(!!currentPlaying);
   useEchoRoom(roomCode);
+  useAutoLandscapeFullscreen();
 
   useEffect(() => {
     resetPlayback();
