@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { useRoomStore } from '../store/useRoomStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
@@ -12,6 +13,9 @@ import { roomApi } from '../api/roomApi';
 import { playbackApi } from '../api/playbackApi';
 import { API_BASE_URL } from '../api/client';
 import { autoExitRoomSession, applyOwnRole } from '../navigation/navigationRef';
+
+// The server closes a room once its host has been unseen for 30 minutes; one report a minute is plenty
+const PRESENCE_HEARTBEAT_MS = 60_000;
 
 /**
  * Real-time room WebSocket listener hook (Laravel Reverb / Echo)
@@ -227,6 +231,16 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     };
     connection?.bind('state_change', resyncOnReconnect);
 
+    // Presence while the app is in the foreground, even when nothing plays: the host's keeps the room open
+    const presenceTimer = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      roomApi.heartbeat(normalizedCode).catch((err: any) => {
+        if (err?.code === 'ROOM_NOT_FOUND') {
+          autoExitRoomSession(err?.message || 'This party room no longer exists or has ended.');
+        }
+      });
+    }, PRESENCE_HEARTBEAT_MS);
+
     channel.listen('.member.joined', (event: any) => {
       addMember({
         id: event.id,
@@ -271,6 +285,7 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     });
 
     return () => {
+      clearInterval(presenceTimer);
       connection?.unbind('state_change', resyncOnReconnect);
       echo.leave(`room.${normalizedCode}`);
     };

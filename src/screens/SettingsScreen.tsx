@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, Switch, Alert, Platform, StyleSheet } from 'react-native';
+import { ScrollView, Switch, Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,6 +44,9 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
       currentRoom?.settings?.allowGuestPlaybackControl ??
       false
   );
+  const [maxQueuePerUser, setMaxQueuePerUser] = useState<number | null>(
+    currentRoom?.settings?.max_queue_per_user ?? currentRoom?.settings?.maxQueuePerUser ?? null
+  );
   const [isClosing, setIsClosing] = useState(false);
 
   const isHost = role === 'host';
@@ -56,6 +59,23 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
         allow_guest_reorder: allowGuestReorder,
         allow_guest_playback_control: value,
       });
+    } catch (e) {
+      console.warn('⚠️ [Update Settings Error]:', e);
+    }
+  };
+
+  // No limit ⇄ 1…50, one step per tap (the server accepts 1–50 or null)
+  const handleChangeQueueLimit = async (step: 1 | -1) => {
+    const next =
+      maxQueuePerUser === null
+        ? step > 0 ? 1 : null
+        : maxQueuePerUser + step < 1 ? null : Math.min(50, maxQueuePerUser + step);
+    if (next === maxQueuePerUser) return;
+
+    setMaxQueuePerUser(next);
+    updateRoomSettings({ max_queue_per_user: next, maxQueuePerUser: next });
+    try {
+      await roomApi.updateSettings(roomCode, { max_queue_per_user: next });
     } catch (e) {
       console.warn('⚠️ [Update Settings Error]:', e);
     }
@@ -224,6 +244,8 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               justifyContent="space-between"
               alignItems="center"
               paddingVertical="m"
+              borderBottomWidth={1}
+              borderBottomColor="surfaceBorder"
             >
               <Box flex={1} marginRight="m">
                 <Text variant="bodyBold">Allow Guests to Reorder</Text>
@@ -236,6 +258,67 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
                 onValueChange={handleToggleGuestReorder}
                 trackColor={{ false: '#334155', true: theme.colors.primary }}
               />
+            </Box>
+
+            <Box
+              flexDirection="row"
+              justifyContent="space-between"
+              alignItems="center"
+              paddingVertical="m"
+            >
+              <Box flex={1} marginRight="m">
+                <Text variant="bodyBold">Songs Each Guest Can Have Waiting</Text>
+                <Text variant="caption" color="textMuted" marginTop="xxs">
+                  Keeps the queue fair at busy parties. You, the host, are never limited.
+                </Text>
+              </Box>
+              <Box flexDirection="row" alignItems="center" gap="xs">
+                <TouchableOpacity
+                  onPress={() => handleChangeQueueLimit(-1)}
+                  disabled={maxQueuePerUser === null}
+                  activeOpacity={0.75}
+                  accessibilityLabel="Allow fewer waiting songs"
+                >
+                  <Box
+                    width={34}
+                    height={34}
+                    borderRadius="l"
+                    backgroundColor="surfaceElevated"
+                    borderWidth={1}
+                    borderColor="surfaceBorderLight"
+                    alignItems="center"
+                    justifyContent="center"
+                    opacity={maxQueuePerUser === null ? 0.4 : 1}
+                  >
+                    <Text variant="bodyBold">−</Text>
+                  </Box>
+                </TouchableOpacity>
+                <Box width={68} alignItems="center">
+                  <Text variant="bodyBold" color={maxQueuePerUser === null ? 'textMuted' : 'secondary'}>
+                    {maxQueuePerUser === null ? 'No limit' : maxQueuePerUser}
+                  </Text>
+                </Box>
+                <TouchableOpacity
+                  onPress={() => handleChangeQueueLimit(1)}
+                  disabled={maxQueuePerUser === 50}
+                  activeOpacity={0.75}
+                  accessibilityLabel="Allow more waiting songs"
+                >
+                  <Box
+                    width={34}
+                    height={34}
+                    borderRadius="l"
+                    backgroundColor="surfaceElevated"
+                    borderWidth={1}
+                    borderColor="surfaceBorderLight"
+                    alignItems="center"
+                    justifyContent="center"
+                    opacity={maxQueuePerUser === 50 ? 0.4 : 1}
+                  >
+                    <Text variant="bodyBold">+</Text>
+                  </Box>
+                </TouchableOpacity>
+              </Box>
             </Box>
           </GlassCard>
         )}

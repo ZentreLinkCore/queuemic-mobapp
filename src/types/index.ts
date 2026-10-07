@@ -40,12 +40,11 @@ export interface KaraokeQueueItem {
 
 export interface RoomSettings {
   allowGuestReorder?: boolean;
-  maxQueuePerUser?: number;
-  allowExplicit?: boolean;
+  /** Songs each guest may have waiting; null = no limit */
+  maxQueuePerUser?: number | null;
   allowGuestPlaybackControl?: boolean;
   allow_guest_reorder?: boolean;
-  max_queue_per_user?: number;
-  allow_explicit?: boolean;
+  max_queue_per_user?: number | null;
   allow_guest_playback_control?: boolean;
 }
 

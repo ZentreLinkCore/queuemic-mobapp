@@ -55,6 +55,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const [isMemberListVisible, setIsMemberListVisible] = useState(false);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
+  // Only the host's TV is heard by default; resets to muted every time the guest enters the room
+  const [isListening, setIsListening] = useState(false);
 
   const canReorder = Boolean(
     currentRoom?.settings?.allow_guest_reorder ??
@@ -62,7 +64,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     false
   );
 
-  useKeepAwakeHost(true);
+  // The guest screen shows the video, so it stays awake only while a song is on stage
+  useKeepAwakeHost(!!currentPlaying);
   useEchoRoom(roomCode);
 
   useEffect(() => {
@@ -232,6 +235,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
           durationSeconds={durationSeconds}
           syncAnchor={syncAnchor}
           followHost
+          muted={!isListening}
+          onToggleMute={() => setIsListening((listening) => !listening)}
           onTimeUpdate={(c, d) => {
             setCurrentTime(c);
             setDuration(d);

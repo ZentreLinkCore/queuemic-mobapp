@@ -68,6 +68,10 @@ interface HostVideoPlayerProps {
   syncAnchor?: PlaybackSyncAnchor | null;
   /** Guests: keep matching the host's play/pause and position instead of playing independently */
   followHost?: boolean;
+  /** Silence this device's audio (guests start muted so only the host's TV is heard) */
+  muted?: boolean;
+  /** Shows a "Listen on this phone" / "Mute" toggle on the video when provided */
+  onToggleMute?: () => void;
 }
 
 const formatTime = (totalSecs: number = 0) => {
@@ -78,7 +82,7 @@ const formatTime = (totalSecs: number = 0) => {
 };
 
 // Helper to generate official YouTube Iframe API HTML for Mobile WebViews
-const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: number = 0) => `
+const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: number = 0, muted: boolean = false) => `
 <!DOCTYPE html>
 <html>
 <head>
@@ -121,6 +125,17 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
     firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
 
     var player = null;
+    // Guests start muted; React toggles this through window.setKaraokeMuted
+    var karaokeMuted = ${muted ? 'true' : 'false'};
+
+    function applyVolume(target) {
+      if (karaokeMuted) {
+        target.mute();
+      } else {
+        target.unMute();
+        target.setVolume(100);
+      }
+    }
 
     function postMsg(data) {
       if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
@@ -154,8 +169,7 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
 
     function onPlayerReady(event) {
       try {
-        event.target.unMute();
-        event.target.setVolume(100);
+        applyVolume(event.target);
       } catch(e) {}
       if (${isPlaying ? 'true' : 'false'}) {
         event.target.playVideo();
@@ -190,8 +204,15 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
 
     window.playKaraoke = function() {
       if (player && player.playVideo) {
-        try { player.unMute(); player.setVolume(100); } catch(e) {}
+        try { applyVolume(player); } catch(e) {}
         player.playVideo();
+      }
+    };
+
+    window.setKaraokeMuted = function(muted) {
+      karaokeMuted = muted;
+      if (player) {
+        try { applyVolume(player); } catch(e) {}
       }
     };
 
@@ -236,6 +257,8 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   durationSeconds = 0,
   syncAnchor = null,
   followHost = false,
+  muted = false,
+  onToggleMute,
 }) => {
   // The video only shows while it is really playing; otherwise our cover hides YouTube's own UI
   const [videoPhase, setVideoPhase] = useState<VideoPhase>('loading');
@@ -267,9 +290,12 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   const startSeconds = anchorForSong ? Math.max(0, Math.floor(getExpectedPosition(anchorForSong))) : 0;
   const playerStartRef = useRef({ autoplay: isPlaying, startSeconds });
   playerStartRef.current = { autoplay: isPlaying, startSeconds };
+  // Read when a player is created or plays, so a new video starts with this device's current mute choice
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
 
   // Built once per video — rebuilding it on play/pause or time changes would reload the WebView and restart the song
-  const nativeHtml = useMemo(() => getYouTubeHtml(videoId, isPlaying, startSeconds), [videoId]);
+  const nativeHtml = useMemo(() => getYouTubeHtml(videoId, isPlaying, startSeconds, mutedRef.current), [videoId]);
 
   // Single control surface for both the web YT.Player and the native WebView player
   const sendCommand = (command: PlayerCommand, seconds: number = 0) => {
@@ -278,7 +304,8 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
       if (!player) return;
       try {
         if (command === 'play') {
-          player.unMute();
+          if (mutedRef.current) player.mute();
+          else player.unMute();
           player.playVideo();
         } else if (command === 'pause') {
           player.pauseVideo();
@@ -401,8 +428,12 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
         events: {
           onReady: (e: any) => {
             try {
-              e.target.unMute();
-              e.target.setVolume(100);
+              if (mutedRef.current) {
+                e.target.mute();
+              } else {
+                e.target.unMute();
+                e.target.setVolume(100);
+              }
             } catch (err) {}
             pollTimer = setInterval(() => {
               const player = webPlayerRef.current;
@@ -472,6 +503,23 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     });
     return () => subscription.remove();
   }, [isPlaying]);
+
+  // Mute toggle: apply to whichever player is live (the native HTML is built once per video)
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const player = webPlayerRef.current;
+      try {
+        if (muted) {
+          player?.mute();
+        } else {
+          player?.unMute();
+          player?.setVolume(100);
+        }
+      } catch (e) {}
+      return;
+    }
+    webViewRef.current?.injectJavaScript(`window.setKaraokeMuted && window.setKaraokeMuted(${muted ? 'true' : 'false'}); true;`);
+  }, [muted]);
 
   // Support external seek target
   useEffect(() => {
@@ -610,6 +658,19 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
               </>
             )}
           </View>
+        )}
+
+        {/* Guests: this phone stays silent unless its owner asks to listen (only the host's TV is heard) */}
+        {onToggleMute && (
+          <TouchableOpacity
+            onPress={onToggleMute}
+            style={styles.listenToggle}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={muted ? 'Listen on this phone' : 'Mute this phone'}
+          >
+            <Text style={styles.listenToggleText}>{muted ? '🔇 Listen on this phone' : '🔊 Mute'}</Text>
+          </TouchableOpacity>
         )}
       </View>
 
@@ -1014,6 +1075,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     letterSpacing: 0.5,
+  },
+  listenToggle: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: 'rgba(10, 10, 15, 0.78)',
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  listenToggleText: {
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: '800',
   },
   bottomGlowStrip: {
     height: 2,
