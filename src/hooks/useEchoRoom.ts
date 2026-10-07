@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { useRoomStore } from '../store/useRoomStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { getEcho, onEchoReset } from '../services/echo';
@@ -10,7 +12,10 @@ import { queueApi } from '../api/queueApi';
 import { roomApi } from '../api/roomApi';
 import { playbackApi } from '../api/playbackApi';
 import { API_BASE_URL } from '../api/client';
-import { autoExitRoomSession } from '../navigation/navigationRef';
+import { autoExitRoomSession, applyOwnRole } from '../navigation/navigationRef';
+
+// The server closes a room once its host has been unseen for 30 minutes; one report a minute is plenty
+const PRESENCE_HEARTBEAT_MS = 60_000;
 
 /**
  * Real-time room WebSocket listener hook (Laravel Reverb / Echo)
@@ -194,9 +199,23 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
 
         await syncNowPlaying(queue);
 
+        // Settings otherwise arrive only as live room.settings_updated events: load the server's copy so a member
+        // who joined after a change (or just became host) gates controls and shows Settings correctly
+        const roomRes = await roomApi.getRoomDetails(normalizedCode);
+        if (roomRes.success && roomRes.data?.settings) {
+          useRoomStore.getState().updateRoomSettings(roomRes.data.settings);
+        }
+
+        const membersRequestedAt = Date.now();
         const membersRes = await roomApi.getRoomMembers(normalizedCode);
         if (membersRes.success && Array.isArray(membersRes.data)) {
           setMembers(membersRes.data);
+
+          // The server decides who hosts: picks up a host.transferred this device missed while offline
+          const me = membersRes.data.find((m) => m.id === useAuthStore.getState().memberId);
+          if (me?.role === 'host' || me?.role === 'guest') {
+            applyOwnRole(normalizedCode, me.role, membersRequestedAt);
+          }
         }
       } catch (e: any) {
         if (e?.code === 'ROOM_NOT_FOUND' || e?.status === 404 || e?.message?.includes('not found') || e?.message?.includes('closed')) {
@@ -207,6 +226,27 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     };
 
     fetchInitialSync();
+
+    // Events sent while the socket was down (network blip, locked phone) are never replayed: when it
+    // reconnects, re-read the room from the server instead of trusting what this device last heard
+    const connection = echo.connector?.pusher?.connection;
+    let hasBeenConnected = connection?.state === 'connected';
+    const resyncOnReconnect = ({ current }: { current: string }) => {
+      if (current !== 'connected') return;
+      if (hasBeenConnected) fetchInitialSync();
+      hasBeenConnected = true;
+    };
+    connection?.bind('state_change', resyncOnReconnect);
+
+    // Presence while the app is in the foreground, even when nothing plays: the host's keeps the room open
+    const presenceTimer = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      roomApi.heartbeat(normalizedCode).catch((err: any) => {
+        if (err?.code === 'ROOM_NOT_FOUND') {
+          autoExitRoomSession(err?.message || 'This party room no longer exists or has ended.');
+        }
+      });
+    }, PRESENCE_HEARTBEAT_MS);
 
     channel.listen('.member.joined', (event: any) => {
       addMember({
@@ -224,9 +264,24 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
       removeMember(event.id);
     });
 
+    // Host handover: relabel roles, and move whichever device's role changed to the matching screen
+    // (the old host's own transfer request usually got there first; applyOwnRole is a no-op then)
+    channel.listen('.host.transferred', (event: any) => {
+      const newHostId = Number(event.new_host_id);
+      if (!newHostId) return;
+
+      setMembers(
+        useRoomStore
+          .getState()
+          .members.map((m): RoomMember => ({ ...m, role: m.id === newHostId ? 'host' : 'guest' }))
+      );
+
+      applyOwnRole(normalizedCode, useAuthStore.getState().memberId === newHostId ? 'host' : 'guest');
+    });
+
     channel.listen('.room.closed', (event: any) => {
       console.log(`🛑 [Room Closed] Room ${normalizedCode} ended. Exiting session...`);
-      // The server says why: closed by the host, or expired after a stretch with no songs
+      // The server says why: closed by the host, or expired because the host was away too long
       autoExitRoomSession(event?.message || 'The host has ended this party session.');
     });
 
@@ -237,6 +292,8 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     });
 
     return () => {
+      clearInterval(presenceTimer);
+      connection?.unbind('state_change', resyncOnReconnect);
       echo.leave(`room.${normalizedCode}`);
     };
   }, [roomCode, isHost, echoGeneration, setConnected, addMember, removeMember, setMembers, setQueue, setCurrentPlaying]);

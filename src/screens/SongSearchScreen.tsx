@@ -12,6 +12,7 @@ import { AddSingerModal } from '../components/search/AddSingerModal';
 import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { useDebounce } from '../hooks/useDebounce';
+import { useSubmitGuard } from '../hooks/useSubmitGuard';
 import { songApi } from '../api/songApi';
 import { queueApi } from '../api/queueApi';
 import { Song } from '../types';
@@ -49,22 +50,35 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
 
   const debouncedQuery = useDebounce(query, 300);
+  const guardSubmit = useSubmitGuard(500);
 
   useEffect(() => {
+    // One character is below the server's 2-character minimum: keep showing the previous results. A request still
+    // in flight from the previous query was just cancelled, so clear its loading state here
+    if (debouncedQuery.trim().length === 1) {
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
     setLoading(true);
 
-    songApi.searchSongs(debouncedQuery).then((res) => {
-      if (isMounted && res.success && res.data) {
-        setResults(res.data);
-        setLoading(false);
-      }
-    });
+    songApi
+      .searchSongs(debouncedQuery, roomCode)
+      .then((res) => {
+        if (isMounted && res.success && res.data) {
+          setResults(res.data);
+        }
+      })
+      .catch((err) => console.warn('⚠️ [Song Search Error]:', err))
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
 
     return () => {
       isMounted = false;
     };
-  }, [debouncedQuery]);
+  }, [debouncedQuery, roomCode]);
 
   const handleSelectSong = (song: Song) => {
     setSelectedSong(song);
@@ -75,25 +89,28 @@ export const SongSearchScreen: React.FC<Props> = ({ route, navigation }) => {
     const singer = singerName || nickname || 'Singer';
     setSelectedSong(null);
 
-    try {
-      const res = await queueApi.addToQueue(roomCode, {
-        songId: selectedSong.id,
-        singerName: singer,
-      });
-      if (res.success && res.data) {
-        addToQueue(res.data);
+    // Double-tap guard (500ms + one request at a time); the server also drops a repeat within 5s
+    await guardSubmit(async () => {
+      try {
+        const res = await queueApi.addToQueue(roomCode, {
+          songId: selectedSong.id,
+          singerName: singer,
+        });
+        if (res.success && res.data) {
+          addToQueue(res.data);
+        }
+        navigation.goBack();
+      } catch (err: any) {
+        console.warn('⚠️ [Queue API Error]:', err);
+        const message =
+          err?.message || 'Could not add the song. Check your connection and try again.';
+        if (Platform.OS === 'web') {
+          window.alert(message);
+        } else {
+          Alert.alert('Song not queued', message);
+        }
       }
-      navigation.goBack();
-    } catch (err: any) {
-      console.warn('⚠️ [Queue API Error]:', err);
-      const message =
-        err?.message || 'Could not add the song. Check your connection and try again.';
-      if (Platform.OS === 'web') {
-        window.alert(message);
-      } else {
-        Alert.alert('Song not queued', message);
-      }
-    }
+    });
   };
 
   return (

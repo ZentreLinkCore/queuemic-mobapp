@@ -20,6 +20,7 @@ import { AddSingerModal } from './AddSingerModal';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useQueueStore } from '../../store/useQueueStore';
 import { useDebounce } from '../../hooks/useDebounce';
+import { useSubmitGuard } from '../../hooks/useSubmitGuard';
 import { songApi } from '../../api/songApi';
 import { queueApi } from '../../api/queueApi';
 import { Song } from '../../types';
@@ -67,6 +68,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
 
   const debouncedQuery = useDebounce(query, 300);
+  const guardSubmit = useSubmitGuard(500);
 
   useEffect(() => {
     if (visible) {
@@ -127,8 +129,9 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     isFetching,
   } = useQuery({
     queryKey: ['songSearch', searchKey],
-    queryFn: async () => (await songApi.searchSongs(debouncedQuery)).data ?? [],
-    enabled: visible || searchKey === '',
+    queryFn: async () => (await songApi.searchSongs(debouncedQuery, roomCode)).data ?? [],
+    // One character is below the server's 2-character minimum: keep showing the previous results
+    enabled: (visible || searchKey === '') && searchKey.length !== 1,
     staleTime: 10 * 60 * 1000,
     placeholderData: keepPreviousData,
     retry: 1,
@@ -143,25 +146,28 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     const singer = singerName || nickname || 'Singer';
     setSelectedSong(null);
 
-    try {
-      const res = await queueApi.addToQueue(roomCode, {
-        songId: selectedSong.id,
-        singerName: singer,
-      });
-      if (res.success && res.data) {
-        addToQueue(res.data);
+    // Double-tap guard (500ms + one request at a time); the server also drops a repeat within 5s
+    await guardSubmit(async () => {
+      try {
+        const res = await queueApi.addToQueue(roomCode, {
+          songId: selectedSong.id,
+          singerName: singer,
+        });
+        if (res.success && res.data) {
+          addToQueue(res.data);
+        }
+        handleAnimatedClose();
+      } catch (err: any) {
+        console.warn('⚠️ [Queue API Error]:', err);
+        const message =
+          err?.message || 'Could not add the song. Check your connection and try again.';
+        if (Platform.OS === 'web') {
+          window.alert(message);
+        } else {
+          Alert.alert('Song not queued', message);
+        }
       }
-      handleAnimatedClose();
-    } catch (err: any) {
-      console.warn('⚠️ [Queue API Error]:', err);
-      const message =
-        err?.message || 'Could not add the song. Check your connection and try again.';
-      if (Platform.OS === 'web') {
-        window.alert(message);
-      } else {
-        Alert.alert('Song not queued', message);
-      }
-    }
+    });
   };
 
   if (!isRendered) return null;

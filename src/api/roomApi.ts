@@ -70,6 +70,14 @@ export const roomApi = {
   },
 
   /**
+   * POST /api/v1/rooms/{code}/heartbeat — this device's app is open (the host's keeps the room from expiring)
+   */
+  async heartbeat(code: string): Promise<ApiResponse<{ last_seen_at: string }>> {
+    const response = await apiClient.post<ApiResponse<{ last_seen_at: string }>>(`/rooms/${code}/heartbeat`);
+    return response.data;
+  },
+
+  /**
    * PATCH /api/v1/rooms/{code}/settings
    */
   async updateSettings(code: string, settings: Record<string, any>): Promise<ApiResponse<{ room: Room }>> {

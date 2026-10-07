@@ -21,6 +21,7 @@ import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
 import { useEchoRoom } from '../hooks/useEchoRoom';
+import { useAutoLandscapeFullscreen } from '../hooks/useAutoLandscapeFullscreen';
 import { roomApi } from '../api/roomApi';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
@@ -39,8 +40,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     setMembers,
     leaveRoom,
   } = useRoomStore();
-  const { nickname: currentNickname } = useAuthStore();
-  const { currentPlaying, queue, moveItem } = useQueueStore();
+  const { nickname: currentNickname, memberId } = useAuthStore();
+  const { currentPlaying, queue, moveItem, removeFromQueue } = useQueueStore();
   const {
     state: playbackState,
     isFullscreen,
@@ -55,6 +56,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const [isMemberListVisible, setIsMemberListVisible] = useState(false);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
+  // Only the host's TV is heard by default; resets to muted every time the guest enters the room
+  const [isListening, setIsListening] = useState(false);
 
   const canReorder = Boolean(
     currentRoom?.settings?.allow_guest_reorder ??
@@ -62,8 +65,10 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     false
   );
 
-  useKeepAwakeHost(true);
+  // The guest screen shows the video, so it stays awake only while a song is on stage
+  useKeepAwakeHost(!!currentPlaying);
   useEchoRoom(roomCode);
+  useAutoLandscapeFullscreen();
 
   useEffect(() => {
     resetPlayback();
@@ -135,6 +140,16 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
       await queueApi.moveQueueItem(roomCode, queueId, { direction });
     } catch (err) {
       console.warn('⚠️ [Guest Move Queue Error]:', err);
+    }
+  };
+
+  // Guests may remove only the songs they queued themselves (the server enforces the same rule)
+  const handleRemoveItem = async (queueId: number) => {
+    removeFromQueue(queueId);
+    try {
+      await queueApi.removeFromQueue(roomCode, queueId);
+    } catch (err) {
+      console.warn('⚠️ [Guest Remove Queue Error]:', err);
     }
   };
 
@@ -222,6 +237,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
           durationSeconds={durationSeconds}
           syncAnchor={syncAnchor}
           followHost
+          muted={!isListening}
+          onToggleMute={() => setIsListening((listening) => !listening)}
           onTimeUpdate={(c, d) => {
             setCurrentTime(c);
             setDuration(d);
@@ -290,6 +307,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
               onMoveUp={() => handleMoveQueueItem(item.id, 'up')}
               onMoveDown={() => handleMoveQueueItem(item.id, 'down')}
               onMoveTop={() => handleMoveQueueItem(item.id, 'top')}
+              onRemove={item.requestedByMemberId === memberId ? () => handleRemoveItem(item.id) : undefined}
             />
           )}
           ListEmptyComponent={

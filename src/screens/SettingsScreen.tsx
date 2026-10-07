@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, Switch, Alert, Platform, StyleSheet } from 'react-native';
+import { ScrollView, Switch, Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,60 +34,52 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   const [isQrModalVisible, setIsQrModalVisible] = useState(false);
   const [isMemberListVisible, setIsMemberListVisible] = useState(false);
 
-  const [allowGuestReorder, setAllowGuestReorder] = useState(
-    currentRoom?.settings?.allow_guest_reorder ??
-      currentRoom?.settings?.allowGuestReorder ??
-      false
+  // Read straight from the store, which every room sync hydrates from the server: a member who joined late
+  // (or just became host) sees the real settings instead of defaults
+  const allowGuestReorder = Boolean(
+    currentRoom?.settings?.allow_guest_reorder ?? currentRoom?.settings?.allowGuestReorder ?? false
   );
-  const [allowExplicit, setAllowExplicit] = useState(
-    currentRoom?.settings?.allow_explicit ?? currentRoom?.settings?.allowExplicit ?? true
-  );
-  const [allowGuestPlaybackControl, setAllowGuestPlaybackControl] = useState(
+  const allowGuestPlaybackControl = Boolean(
     currentRoom?.settings?.allow_guest_playback_control ??
       currentRoom?.settings?.allowGuestPlaybackControl ??
       false
   );
+  const maxQueuePerUser: number | null =
+    currentRoom?.settings?.max_queue_per_user ?? currentRoom?.settings?.maxQueuePerUser ?? null;
   const [isClosing, setIsClosing] = useState(false);
 
   const isHost = role === 'host';
 
+  // Each control sends only its own setting, so it can never overwrite another one with a stale value
   const handleToggleGuestPlayback = async (value: boolean) => {
-    setAllowGuestPlaybackControl(value);
     updateRoomSettings({ allow_guest_playback_control: value, allowGuestPlaybackControl: value });
     try {
-      await roomApi.updateSettings(roomCode, {
-        allow_guest_reorder: allowGuestReorder,
-        allow_explicit: allowExplicit,
-        allow_guest_playback_control: value,
-      });
+      await roomApi.updateSettings(roomCode, { allow_guest_playback_control: value });
+    } catch (e) {
+      console.warn('⚠️ [Update Settings Error]:', e);
+    }
+  };
+
+  // No limit ⇄ 1…50, one step per tap (the server accepts 1–50 or null)
+  const handleChangeQueueLimit = async (step: 1 | -1) => {
+    const next =
+      maxQueuePerUser === null
+        ? step > 0 ? 1 : null
+        : maxQueuePerUser + step < 1 ? null : Math.min(50, maxQueuePerUser + step);
+    if (next === maxQueuePerUser) return;
+
+    updateRoomSettings({ max_queue_per_user: next, maxQueuePerUser: next });
+    try {
+      await roomApi.updateSettings(roomCode, { max_queue_per_user: next });
     } catch (e) {
       console.warn('⚠️ [Update Settings Error]:', e);
     }
   };
 
   const handleToggleGuestReorder = async (value: boolean) => {
-    setAllowGuestReorder(value);
     updateRoomSettings({ allow_guest_reorder: value, allowGuestReorder: value });
     try {
-      await roomApi.updateSettings(roomCode, {
-        allow_guest_reorder: value,
-        allow_explicit: allowExplicit,
-        allow_guest_playback_control: allowGuestPlaybackControl,
-      });
-    } catch (e) {
-      console.warn('⚠️ [Update Settings Error]:', e);
-    }
-  };
-
-  const handleToggleExplicit = async (value: boolean) => {
-    setAllowExplicit(value);
-    updateRoomSettings({ allow_explicit: value, allowExplicit: value });
-    try {
-      await roomApi.updateSettings(roomCode, {
-        allow_guest_reorder: allowGuestReorder,
-        allow_explicit: value,
-        allow_guest_playback_control: allowGuestPlaybackControl,
-      });
+      await roomApi.updateSettings(roomCode, { allow_guest_reorder: value });
     } catch (e) {
       console.warn('⚠️ [Update Settings Error]:', e);
     }
@@ -266,16 +258,58 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
               paddingVertical="m"
             >
               <Box flex={1} marginRight="m">
-                <Text variant="bodyBold">Allow Explicit Song Titles</Text>
+                <Text variant="bodyBold">Songs Each Guest Can Have Waiting</Text>
                 <Text variant="caption" color="textMuted" marginTop="xxs">
-                  Show unfiltered search results from catalog.
+                  Keeps the queue fair at busy parties. You, the host, are never limited.
                 </Text>
               </Box>
-              <Switch
-                value={allowExplicit}
-                onValueChange={handleToggleExplicit}
-                trackColor={{ false: '#334155', true: theme.colors.primary }}
-              />
+              <Box flexDirection="row" alignItems="center" gap="xs">
+                <TouchableOpacity
+                  onPress={() => handleChangeQueueLimit(-1)}
+                  disabled={maxQueuePerUser === null}
+                  activeOpacity={0.75}
+                  accessibilityLabel="Allow fewer waiting songs"
+                >
+                  <Box
+                    width={34}
+                    height={34}
+                    borderRadius="l"
+                    backgroundColor="surfaceElevated"
+                    borderWidth={1}
+                    borderColor="surfaceBorderLight"
+                    alignItems="center"
+                    justifyContent="center"
+                    opacity={maxQueuePerUser === null ? 0.4 : 1}
+                  >
+                    <Text variant="bodyBold">−</Text>
+                  </Box>
+                </TouchableOpacity>
+                <Box width={68} alignItems="center">
+                  <Text variant="bodyBold" color={maxQueuePerUser === null ? 'textMuted' : 'secondary'}>
+                    {maxQueuePerUser === null ? 'No limit' : maxQueuePerUser}
+                  </Text>
+                </Box>
+                <TouchableOpacity
+                  onPress={() => handleChangeQueueLimit(1)}
+                  disabled={maxQueuePerUser === 50}
+                  activeOpacity={0.75}
+                  accessibilityLabel="Allow more waiting songs"
+                >
+                  <Box
+                    width={34}
+                    height={34}
+                    borderRadius="l"
+                    backgroundColor="surfaceElevated"
+                    borderWidth={1}
+                    borderColor="surfaceBorderLight"
+                    alignItems="center"
+                    justifyContent="center"
+                    opacity={maxQueuePerUser === 50 ? 0.4 : 1}
+                  >
+                    <Text variant="bodyBold">+</Text>
+                  </Box>
+                </TouchableOpacity>
+              </Box>
             </Box>
           </GlassCard>
         )}

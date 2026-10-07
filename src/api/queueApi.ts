@@ -2,6 +2,23 @@ import { apiClient } from './client';
 import { KaraokeQueueItem, AddQueuePayload, MoveQueuePayload, ApiResponse } from '../types';
 import { normalizeQueueItem } from '../utils/normalizer';
 
+// One Idempotency-Key per logical "add song". A request that got no HTTP response (offline, timeout) keeps its key
+// for a while, so confirming the same song + singer again replays it instead of queuing a duplicate.
+const ADD_KEY_REUSE_MS = 2 * 60 * 1000;
+const unansweredAddKeys = new Map<string, { key: string; createdAt: number }>();
+
+// Only has to be unique within one room: 8–64 characters of [A-Za-z0-9-] per the server
+const newIdempotencyKey = (): string =>
+  `add-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`;
+
+const idempotencyKeyFor = (addKey: string): string => {
+  const unanswered = unansweredAddKeys.get(addKey);
+  if (unanswered && Date.now() - unanswered.createdAt < ADD_KEY_REUSE_MS) return unanswered.key;
+  const key = newIdempotencyKey();
+  unansweredAddKeys.set(addKey, { key, createdAt: Date.now() });
+  return key;
+};
+
 export const queueApi = {
   /**
    * GET /api/v1/rooms/{code}/queue
@@ -21,13 +38,25 @@ export const queueApi = {
    * POST /api/v1/rooms/{code}/queue
    */
   async addToQueue(roomCode: string, payload: AddQueuePayload): Promise<ApiResponse<KaraokeQueueItem>> {
-    const response = await apiClient.post<ApiResponse<any>>(
-      `/rooms/${roomCode}/queue`,
-      {
-        song_id: payload.songId,
-        singer_name: payload.singerName,
-      }
-    );
+    const addKey = `${roomCode}|${payload.songId}|${payload.singerName ?? ''}`;
+    const idempotencyKey = idempotencyKeyFor(addKey);
+
+    let response;
+    try {
+      response = await apiClient.post<ApiResponse<any>>(
+        `/rooms/${roomCode}/queue`,
+        {
+          song_id: payload.songId,
+          singer_name: payload.singerName,
+        },
+        { headers: { 'Idempotency-Key': idempotencyKey } }
+      );
+    } catch (err: any) {
+      // The server answered (any status): the key is spent. No answer at all: keep it for a retry.
+      if (err?.status) unansweredAddKeys.delete(addKey);
+      throw err;
+    }
+    unansweredAddKeys.delete(addKey);
 
     const normalizedItem = normalizeQueueItem(response.data?.data);
 

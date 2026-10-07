@@ -19,6 +19,7 @@ interface PlaybackStoreState {
   resetPlayback: () => void;
   togglePlayPause: () => void;
   toggleFullscreen: () => void;
+  setFullscreen: (isFullscreen: boolean) => void;
 }
 
 export const usePlaybackStore = create<PlaybackStoreState>((set) => ({
@@ -39,6 +40,7 @@ export const usePlaybackStore = create<PlaybackStoreState>((set) => ({
   togglePlayPause: () =>
     set((s) => ({ state: s.state === 'playing' ? 'paused' : 'playing' })),
   toggleFullscreen: () => set((s) => ({ isFullscreen: !s.isFullscreen })),
+  setFullscreen: (isFullscreen) => set({ isFullscreen }),
 }));
 
 /** This device's player position right now — timeupdates are up to 500ms old, so extrapolate while playing */

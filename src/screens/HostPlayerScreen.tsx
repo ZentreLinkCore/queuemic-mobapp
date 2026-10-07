@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import { FlatList, TouchableOpacity, StyleSheet, Alert, Platform, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,10 +22,11 @@ import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
 import { useEchoRoom } from '../hooks/useEchoRoom';
+import { useAutoLandscapeFullscreen } from '../hooks/useAutoLandscapeFullscreen';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
 import { roomApi } from '../api/roomApi';
-import { autoExitRoomSession } from '../navigation/navigationRef';
+import { autoExitRoomSession, applyOwnRole } from '../navigation/navigationRef';
 import { RoomMember, KaraokeQueueItem } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HostPlayer'>;
@@ -64,6 +65,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   useKeepAwakeHost(true);
   useEchoRoom(roomCode, true);
+  useAutoLandscapeFullscreen();
 
   useEffect(() => {
     resetPlayback();
@@ -116,11 +118,28 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const nextSong = queue.length > 0 ? queue[0] : null;
 
-  const handleTransferHost = () => {
-    if (targetMemberForTransfer) {
-      setTargetMemberForTransfer(null);
-      setIsMemberListVisible(false);
-      navigation.replace('GuestRoom', { roomCode });
+  // TV / landscape: video on the left, Next Up + queue in a sidebar on the right (portrait stays stacked)
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const showQueueSidebar = windowWidth > windowHeight && !isFullscreen;
+
+  const handleTransferHost = async () => {
+    if (!targetMemberForTransfer) return;
+    const target = targetMemberForTransfer;
+    setTargetMemberForTransfer(null);
+    setIsMemberListVisible(false);
+
+    try {
+      await roomApi.transferHost(roomCode, target.id);
+      // This device is a guest now; the host.transferred broadcast (or its next re-sync) moves the new host's device
+      applyOwnRole(roomCode, 'guest');
+    } catch (err: any) {
+      console.warn('⚠️ [Transfer Host Error]:', err);
+      const message = err?.message || 'Could not transfer host controls. Check your connection and try again.';
+      if (Platform.OS === 'web') {
+        window.alert(message);
+      } else {
+        Alert.alert('Host not transferred', message);
+      }
     }
   };
 
@@ -151,6 +170,16 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       await playbackApi.skipSong(roomCode);
     } catch (err) {
       console.warn('⚠️ [Skip Song API Error]:', err);
+    }
+  };
+
+  // A song that plays to the end is completed, not skipped: advance with /next
+  const handleSongEnd = async () => {
+    skipSong();
+    try {
+      await playbackApi.nextSong(roomCode);
+    } catch (err) {
+      console.warn('⚠️ [Next Song API Error]:', err);
     }
   };
 
@@ -254,100 +283,106 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
         />
       )}
 
-      {/* Embedded Edge-to-Edge Video Lyrics Player & Controls Deck */}
-      <Box
-        style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}
-        backgroundColor="black"
-      >
-        <HostVideoPlayer
-          currentSong={currentPlaying}
-          playbackState={playbackState}
-          isFullscreen={isFullscreen}
-          onSongEnd={handleSkip}
-          onPlaybackStateChange={setPlaybackState}
-          onToggleFullscreen={toggleFullscreen}
-          onPlayPause={handlePlayPause}
-          onSkip={handleSkip}
-          onSeek={handleSeek}
-          seekTarget={seekTarget}
-          nextSong={nextSong}
-          currentTimeSeconds={currentTimeSeconds}
-          durationSeconds={durationSeconds}
-          syncAnchor={syncAnchor}
-          onTimeUpdate={(c, d) => {
-            setCurrentTime(c);
-            setDuration(d);
-          }}
-        />
-
-        {!isFullscreen && (
-          <PlaybackControls
+      {/* Portrait: video above the queue. Landscape: video left, queue sidebar right */}
+      <Box flex={1} flexDirection={showQueueSidebar ? 'row' : 'column'}>
+        {/* Embedded Edge-to-Edge Video Lyrics Player & Controls Deck */}
+        <Box
+          style={[
+            !isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill,
+            showQueueSidebar && styles.playerColumnLandscape,
+          ]}
+          backgroundColor="black"
+        >
+          <HostVideoPlayer
             currentSong={currentPlaying}
             playbackState={playbackState}
+            isFullscreen={isFullscreen}
+            onSongEnd={handleSongEnd}
+            onPlaybackStateChange={setPlaybackState}
+            onToggleFullscreen={toggleFullscreen}
             onPlayPause={handlePlayPause}
             onSkip={handleSkip}
             onSeek={handleSeek}
-            onToggleFullscreen={toggleFullscreen}
-            isFullscreen={false}
+            seekTarget={seekTarget}
+            nextSong={nextSong}
             currentTimeSeconds={currentTimeSeconds}
             durationSeconds={durationSeconds}
-            isHost={true}
+            syncAnchor={syncAnchor}
+            onTimeUpdate={(c, d) => {
+              setCurrentTime(c);
+              setDuration(d);
+            }}
           />
-        )}
-      </Box>
 
-      {/* Queue List with Modern Reorder Buttons */}
-      <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
-        <FlatList
-          data={queue}
-          keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={[
-            styles.queueContent,
-            { paddingBottom: Math.max(insets.bottom + 36, 48) },
-          ]}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={
-            <Box>
-              <NextUpOverlay nextItem={nextSong} />
-
-              <Box
-                flexDirection="row"
-                justifyContent="space-between"
-                alignItems="center"
-                marginTop="l"
-                marginBottom="m"
-              >
-                <Box>
-                  <Text variant="h3">Host Queue Manager</Text>
-                  <Text variant="caption" color="textMuted" marginTop="xxs">
-                    Reorder, skip, or remove songs in queue
-                  </Text>
-                </Box>
-                <NeonButton
-                  title="+ Add Song"
-                  size="sm"
-                  variant="primary"
-                  onPress={() => setIsSearchModalVisible(true)}
-                />
-              </Box>
-            </Box>
-          }
-          renderItem={({ item, index }) => (
-            <QueueItemCard
-              item={item}
-              canReorder={true}
-              canMoveUp={index > 0}
-              canMoveDown={index < queue.length - 1}
-              onMoveUp={() => handleMoveQueueItem(item.id, 'up')}
-              onMoveDown={() => handleMoveQueueItem(item.id, 'down')}
-              onMoveTop={() => handleMoveQueueItem(item.id, 'top')}
-              onRemove={() => handleRemoveItem(item.id)}
+          {!isFullscreen && (
+            <PlaybackControls
+              currentSong={currentPlaying}
+              playbackState={playbackState}
+              onPlayPause={handlePlayPause}
+              onSkip={handleSkip}
+              onSeek={handleSeek}
+              onToggleFullscreen={toggleFullscreen}
+              isFullscreen={false}
+              currentTimeSeconds={currentTimeSeconds}
+              durationSeconds={durationSeconds}
+              isHost={true}
             />
           )}
-          ListEmptyComponent={
-            <EmptyQueueState onSearchPress={() => setIsSearchModalVisible(true)} />
-          }
-        />
+        </Box>
+
+        {/* Queue List with Modern Reorder Buttons */}
+        <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
+          <FlatList
+            data={queue}
+            keyExtractor={(item) => item.id.toString()}
+            contentContainerStyle={[
+              styles.queueContent,
+              { paddingBottom: Math.max(insets.bottom + 36, 48) },
+            ]}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              <Box>
+                <NextUpOverlay nextItem={nextSong} />
+
+                <Box
+                  flexDirection="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  marginTop="l"
+                  marginBottom="m"
+                >
+                  <Box>
+                    <Text variant="h3">Host Queue Manager</Text>
+                    <Text variant="caption" color="textMuted" marginTop="xxs">
+                      Reorder, skip, or remove songs in queue
+                    </Text>
+                  </Box>
+                  <NeonButton
+                    title="+ Add Song"
+                    size="sm"
+                    variant="primary"
+                    onPress={() => setIsSearchModalVisible(true)}
+                  />
+                </Box>
+              </Box>
+            }
+            renderItem={({ item, index }) => (
+              <QueueItemCard
+                item={item}
+                canReorder={true}
+                canMoveUp={index > 0}
+                canMoveDown={index < queue.length - 1}
+                onMoveUp={() => handleMoveQueueItem(item.id, 'up')}
+                onMoveDown={() => handleMoveQueueItem(item.id, 'down')}
+                onMoveTop={() => handleMoveQueueItem(item.id, 'top')}
+                onRemove={() => handleRemoveItem(item.id)}
+              />
+            )}
+            ListEmptyComponent={
+              <EmptyQueueState onSearchPress={() => setIsSearchModalVisible(true)} />
+            }
+          />
+        </Box>
       </Box>
 
       {/* Modals */}
@@ -385,6 +420,10 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
   hidden: {
     display: 'none',
+  },
+  playerColumnLandscape: {
+    width: '65%',
+    alignSelf: 'flex-start',
   },
   playerWrapperNormal: {
     paddingHorizontal: 0,

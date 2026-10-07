@@ -5,10 +5,9 @@ import {
   ViewStyle,
   StyleProp,
   StyleSheet,
-  Platform,
 } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { Box, Text, useTheme, Theme } from '../../theme';
+import { triggerHaptic, HapticStyle } from '../../utils/haptics';
 
 interface NeonButtonProps {
   title: string;
@@ -35,11 +34,7 @@ export const NeonButton: React.FC<NeonButtonProps> = ({
 
   const handlePress = () => {
     if (disabled || loading) return;
-    try {
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
-    } catch {}
+    triggerHaptic(HapticStyle.Light);
     onPress();
   };
 
