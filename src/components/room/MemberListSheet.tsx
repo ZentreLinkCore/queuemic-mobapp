@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import { Modal, FlatList, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Box, Text, useTheme } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { AvatarBadge } from '../common/AvatarBadge';
@@ -22,11 +23,34 @@ export const MemberListSheet: React.FC<MemberListSheetProps> = ({
   isCurrentUserHost = false,
 }) => {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Box flex={1} backgroundColor="black" style={styles.overlay}>
-        <GlassCard highlight accentColor="primary" style={styles.sheet} padding="xl">
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      <Box flex={1} style={styles.overlay}>
+        {/* Tap backdrop to close */}
+        <Pressable style={styles.backdropPressable} onPress={onClose} />
+
+        <GlassCard
+          highlight
+          accentColor="primary"
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: theme.colors.surfaceElevated,
+              paddingBottom: Math.max(insets.bottom + 16, 24),
+            },
+          ]}
+          padding="xl"
+        >
+          {/* Header */}
           <Box
             flexDirection="row"
             justifyContent="space-between"
@@ -39,7 +63,7 @@ export const MemberListSheet: React.FC<MemberListSheetProps> = ({
                 {members.length} singers connected
               </Text>
             </Box>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Box
                 width={32}
                 height={32}
@@ -128,11 +152,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(5, 5, 10, 0.75)',
     justifyContent: 'flex-end',
   },
+  backdropPressable: {
+    flex: 1,
+  },
   sheet: {
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
     maxHeight: '75%',
   },
   closeBtn: {

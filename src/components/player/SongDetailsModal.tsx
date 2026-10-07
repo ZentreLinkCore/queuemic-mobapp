@@ -32,7 +32,7 @@ export const SongDetailsModal: React.FC<SongDetailsModalProps> = ({
   const thumbnail = song?.thumbnailUrl || (song as any)?.thumbnail_url || (song?.externalVideoId ? `https://img.youtube.com/vi/${song.externalVideoId}/hqdefault.jpg` : null);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Box flex={1} style={styles.overlay} justifyContent="center" alignItems="center" padding="l">
         <GlassCard highlight accentColor={badgeColor} style={styles.card} padding="l">
           {/* Header Row */}

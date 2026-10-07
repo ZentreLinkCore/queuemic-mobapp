@@ -34,8 +34,6 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     currentRoom,
     members,
     setMembers,
-    isMemberListVisible,
-    setMemberListVisible,
     leaveRoom,
   } = useRoomStore();
   const { currentPlaying, queue } = useQueueStore();
@@ -51,6 +49,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     toggleFullscreen,
   } = usePlaybackStore();
 
+  const [isMemberListVisible, setIsMemberListVisible] = useState(false);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
 
   useKeepAwakeHost(true);
@@ -137,7 +136,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
             <Box flexDirection="row" alignItems="center" gap="s">
               {/* Members Count Pill */}
               <TouchableOpacity
-                onPress={() => setMemberListVisible(true)}
+                onPress={() => setIsMemberListVisible(true)}
                 activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
@@ -279,7 +278,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
       <MemberListSheet
         visible={isMemberListVisible}
         members={members}
-        onClose={() => setMemberListVisible(false)}
+        onClose={() => setIsMemberListVisible(false)}
         isCurrentUserHost={false}
       />
     </Box>

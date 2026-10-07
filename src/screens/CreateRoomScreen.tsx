@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TextInput, ScrollView, StyleSheet } from 'react-native';
+import { TextInput, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
+import { AvatarBadge } from '../components/common/AvatarBadge';
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
 import { roomApi } from '../api/roomApi';
@@ -16,27 +17,23 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CreateRoom'>;
 export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { setAuth, nickname: storedNickname } = useAuthStore();
+  const { setAuth, nickname: storedNickname, avatarColor } = useAuthStore();
   const { setCurrentRoom } = useRoomStore();
 
   const [roomName, setRoomName] = useState('');
-  const [nickname, setNickname] = useState(storedNickname || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleCreate = async () => {
-    if (!nickname.trim()) {
-      setError('Please enter your host nickname');
-      return;
-    }
+    const hostNickname = (storedNickname || 'Host').trim();
 
     setLoading(true);
     setError(null);
 
     try {
       const response = await roomApi.createRoom({
-        roomName: roomName.trim(),
-        nickname: nickname.trim(),
+        roomName: roomName.trim() || `${hostNickname}'s Lounge`,
+        nickname: hostNickname,
         deviceUuid: useAuthStore.getState().deviceUuid,
       });
 
@@ -80,11 +77,14 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
             Room Setup
           </Text>
           <Text variant="bodyMuted" marginBottom="l">
-            Configure your party room and set your Host nickname.
+            Configure your party room and start queuing music.
           </Text>
 
           {error && (
             <Box
+              flexDirection="row"
+              alignItems="center"
+              justifyContent="space-between"
               backgroundColor="dangerGlow"
               borderWidth={1}
               borderColor="danger"
@@ -92,13 +92,46 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
               borderRadius="m"
               marginBottom="m"
             >
-              <Text variant="captionBold" color="dangerLight">
-                {error}
+              <Text variant="captionBold" color="dangerLight" flex={1} marginRight="s">
+                ⚠️ {error}
               </Text>
+              <TouchableOpacity
+                onPress={() => setError(null)}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                activeOpacity={0.7}
+                style={styles.dismissErrorBtn}
+              >
+                <Text variant="captionBold" color="dangerLight" fontSize={14}>
+                  ✕
+                </Text>
+              </TouchableOpacity>
             </Box>
           )}
 
-          <Box marginBottom="m">
+          {/* Host Profile Info */}
+          <Box
+            flexDirection="row"
+            alignItems="center"
+            backgroundColor="surfaceElevated"
+            borderWidth={1}
+            borderColor="primaryGlow"
+            borderRadius="l"
+            padding="m"
+            marginBottom="l"
+            gap="s"
+          >
+            <AvatarBadge name={storedNickname || 'Host'} color={avatarColor || '#8B5CF6'} size={40} role="host" />
+            <Box flex={1}>
+              <Text variant="caption" color="textSubtle">
+                Hosting As
+              </Text>
+              <Text variant="bodyBold" color="text">
+                {storedNickname || 'Host'}
+              </Text>
+            </Box>
+          </Box>
+
+          <Box marginBottom="l">
             <Text variant="bodyBold" marginBottom="s">
               QueueMic Room Name
             </Text>
@@ -112,26 +145,7 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
               ]}
               value={roomName}
               onChangeText={setRoomName}
-              placeholder="e.g. Friday Night Karaoke Lounge"
-              placeholderTextColor={theme.colors.textSubtle}
-            />
-          </Box>
-
-          <Box marginBottom="m">
-            <Text variant="bodyBold" marginBottom="s">
-              Your Host Nickname
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: theme.colors.text,
-                  borderColor: theme.colors.surfaceBorderLight,
-                },
-              ]}
-              value={nickname}
-              onChangeText={setNickname}
-              placeholder="e.g. Alex"
+              placeholder={`e.g. ${storedNickname || 'Friday Night'} Lounge`}
               placeholderTextColor={theme.colors.textSubtle}
             />
           </Box>
@@ -144,7 +158,6 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
             borderColor="primaryGlow"
             borderRadius="l"
             padding="m"
-            marginTop="s"
             marginBottom="xl"
           >
             <Text fontSize={20} marginRight="s">
@@ -152,7 +165,7 @@ export const CreateRoomScreen: React.FC<Props> = ({ navigation }) => {
             </Text>
             <Text variant="caption" color="textMuted" flex={1} lineHeight={18}>
               As the Host, this device connects to the TV / sound system and controls live video
-              lyrics, queue order, and pause/skip.
+              lyrics, queue order, and playback controls.
             </Text>
           </Box>
 
@@ -182,5 +195,11 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 16,
     fontWeight: '600',
+  },
+  dismissErrorBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderRadius: 8,
   },
 });

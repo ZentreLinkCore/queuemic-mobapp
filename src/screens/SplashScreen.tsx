@@ -6,6 +6,8 @@ import { Mic } from 'lucide-react-native';
 import { Box, Text, useTheme } from '../theme';
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
+import { roomApi } from '../api/roomApi';
+import { autoExitRoomSession } from '../navigation/navigationRef';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
@@ -25,13 +27,29 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
       const roomState = useRoomStore.getState();
 
       if (auth.token && roomState.currentRoom?.code) {
-        if (auth.role === 'host') {
-          navigation.replace('HostPlayer', { roomCode: roomState.currentRoom.code });
-          return;
-        } else {
-          navigation.replace('GuestRoom', { roomCode: roomState.currentRoom.code });
-          return;
-        }
+        const roomCode = roomState.currentRoom.code;
+        const roomScreen = auth.role === 'host' ? 'HostPlayer' : 'GuestRoom';
+
+        // Ask the server before showing the room: walking into an ended room and being bounced straight
+        // back out looks like a glitch. The server also expires idle rooms on this very request.
+        roomApi
+          .getRoomDetails(roomCode)
+          .then(() => navigation.replace(roomScreen, { roomCode }))
+          .catch((err: any) => {
+            if (err?.code === 'ROOM_NOT_FOUND') {
+              autoExitRoomSession(err?.message || 'Your previous party has ended.');
+              return;
+            }
+            if (err?.code === 'INVALID_SESSION' || err?.code === 'UNAUTHENTICATED') {
+              // The room may still be running; keep lastRoom so the Join screen can offer "Rejoin Room"
+              useRoomStore.getState().leaveRoom();
+              navigation.replace('Home');
+              return;
+            }
+            // Offline or server unreachable: keep the session and let the room screen retry
+            navigation.replace(roomScreen, { roomCode });
+          });
+        return;
       }
 
       navigation.replace('Home');
@@ -102,7 +120,7 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
         borderColor="surfaceBorder"
       >
         <Text variant="badge" color="textSubtle" letterSpacing={1.5}>
-          POWERED BY QUEUEMIC CORE
+          POWERED BY ZENTRELINK CORE
         </Text>
       </Box>
     </Box>

@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRoomStore } from '../store/useRoomStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
-import { getEcho } from '../services/echo';
+import { getEcho, onEchoReset } from '../services/echo';
 import { syncServerClock, toLocalTime } from '../services/serverClock';
 import { normalizeQueueItem } from '../utils/normalizer';
 import { RoomMember, KaraokeQueueItem } from '../types';
@@ -20,6 +20,10 @@ import { autoExitRoomSession } from '../navigation/navigationRef';
 export function useEchoRoom(roomCode: string | undefined, isHost: boolean = false) {
   const { setConnected, addMember, removeMember, setMembers } = useRoomStore();
   const { setQueue, setCurrentPlaying } = useQueueStore();
+
+  // Bumped when the Echo connection is rebuilt, so the effect below re-joins the room on the new socket
+  const [echoGeneration, setEchoGeneration] = useState(0);
+  useEffect(() => onEchoReset(() => setEchoGeneration((generation) => generation + 1)), []);
 
   useEffect(() => {
     if (!roomCode) return;
@@ -221,8 +225,9 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     });
 
     channel.listen('.room.closed', (event: any) => {
-      console.log(`🛑 [Room Closed] Host ended room ${normalizedCode}. Exiting session...`);
-      autoExitRoomSession('The host has ended this party session.');
+      console.log(`🛑 [Room Closed] Room ${normalizedCode} ended. Exiting session...`);
+      // The server says why: closed by the host, or expired after a stretch with no songs
+      autoExitRoomSession(event?.message || 'The host has ended this party session.');
     });
 
     channel.listen('.room.settings_updated', (event: any) => {
@@ -234,5 +239,5 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     return () => {
       echo.leave(`room.${normalizedCode}`);
     };
-  }, [roomCode, isHost, setConnected, addMember, removeMember, setMembers, setQueue, setCurrentPlaying]);
+  }, [roomCode, isHost, echoGeneration, setConnected, addMember, removeMember, setMembers, setQueue, setCurrentPlaying]);
 }

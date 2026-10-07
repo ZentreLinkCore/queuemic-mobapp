@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Modal, Image, StyleSheet } from 'react-native';
+import React, { useMemo } from 'react';
+import { Modal, StyleSheet } from 'react-native';
 import QRCode from 'qrcode';
+import Svg, { Rect, Path } from 'react-native-svg';
 import { Box, Text } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { NeonButton } from '../common/NeonButton';
@@ -18,25 +19,32 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
   roomName,
   onClose,
 }) => {
-  const [qrUri, setQrUri] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (visible && roomCode) {
-      QRCode.toDataURL(roomCode, {
-        width: 300,
-        margin: 2,
-        color: {
-          dark: '#0A0A14',
-          light: '#FFFFFF',
-        },
-      })
-        .then(setQrUri)
-        .catch((err) => console.warn('QR Code generation error:', err));
+  // Pure JavaScript QR Code calculation (zero Canvas/DOM/Buffer dependency, 100% native mobile compatible)
+  const qrSvgData = useMemo(() => {
+    if (!roomCode) return null;
+    try {
+      const qr = QRCode.create(roomCode.trim().toUpperCase(), {
+        errorCorrectionLevel: 'M',
+      });
+      const numCells = qr.modules.size;
+      const data = qr.modules.data;
+      let path = '';
+      for (let row = 0; row < numCells; row++) {
+        for (let col = 0; col < numCells; col++) {
+          if (data[row * numCells + col]) {
+            path += `M${col},${row}h1v1h-1z `;
+          }
+        }
+      }
+      return { path, numCells };
+    } catch (err) {
+      console.warn('QR Code generation error:', err);
+      return null;
     }
-  }, [visible, roomCode]);
+  }, [roomCode]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Box flex={1} style={styles.overlay} justifyContent="center" alignItems="center" padding="xl">
         <GlassCard highlight accentColor="secondary" style={styles.card} padding="xl">
           <Text variant="h2" textAlign="center" marginBottom="xxs">
@@ -46,7 +54,7 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
             {roomName}
           </Text>
 
-          {/* Real High-Resolution Scannable QR Code */}
+          {/* Real Vector Scannable QR Code */}
           <Box
             backgroundColor="white"
             borderRadius="xl"
@@ -58,8 +66,21 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
             marginBottom="l"
             style={styles.qrShadow}
           >
-            {qrUri ? (
-              <Image source={{ uri: qrUri }} style={styles.qrImage} resizeMode="contain" />
+            {qrSvgData ? (
+              <Svg
+                width={190}
+                height={190}
+                viewBox={`-2 -2 ${qrSvgData.numCells + 4} ${qrSvgData.numCells + 4}`}
+              >
+                <Rect
+                  x="-2"
+                  y="-2"
+                  width={qrSvgData.numCells + 4}
+                  height={qrSvgData.numCells + 4}
+                  fill="#FFFFFF"
+                />
+                <Path d={qrSvgData.path} fill="#0A0A14" />
+              </Svg>
             ) : (
               <Box alignItems="center" justifyContent="center">
                 <Text fontSize={48} marginBottom="s">
@@ -106,11 +127,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.45,
     shadowRadius: 18,
     elevation: 8,
-  },
-  qrImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 12,
   },
   fullWidth: {
     width: '100%',

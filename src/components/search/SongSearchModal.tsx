@@ -11,6 +11,7 @@ import {
   BackHandler,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Box, Text, useTheme } from '../../theme';
 import { SearchInput } from './SearchInput';
 import { SongSearchResultItem } from './SongSearchResultItem';
@@ -63,8 +64,6 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
 
   const [query, setQuery] = useState('');
   const [activeCategoryId, setActiveCategoryId] = useState('all');
-  const [results, setResults] = useState<Song[]>([]);
-  const [loading, setLoading] = useState(false);
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
 
   const debouncedQuery = useDebounce(query, 300);
@@ -118,26 +117,22 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     return () => backHandler.remove();
   }, [visible, selectedSong]);
 
-  useEffect(() => {
-    if (!visible) return;
-    let isMounted = true;
-    setLoading(true);
-
-    songApi.searchSongs(debouncedQuery).then((res) => {
-      if (isMounted) {
-        if (res.success && res.data) {
-          setResults(res.data);
-        }
-        setLoading(false);
-      }
-    }).catch(() => {
-      if (isMounted) setLoading(false);
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [debouncedQuery, visible]);
+  // Each search is cached for the session: category chips and reopening search come back instantly,
+  // and the previous results stay on screen while a new search loads instead of blanking out.
+  // The default "All Hits" list is prefetched while the modal is still closed.
+  const searchKey = debouncedQuery.trim().toLowerCase();
+  const {
+    data: results = [],
+    isLoading,
+    isFetching,
+  } = useQuery({
+    queryKey: ['songSearch', searchKey],
+    queryFn: async () => (await songApi.searchSongs(debouncedQuery)).data ?? [],
+    enabled: visible || searchKey === '',
+    staleTime: 10 * 60 * 1000,
+    placeholderData: keepPreviousData,
+    retry: 1,
+  });
 
   const handleSelectSong = (song: Song) => {
     setSelectedSong(song);
@@ -301,14 +296,14 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
           {/* Results Counter / Status */}
           <Box marginBottom="s" marginTop="s" paddingHorizontal="xs">
             <Text variant="caption" color="textSubtle">
-              {loading
+              {isFetching
                 ? '⚡️ Searching karaoke tracks...'
                 : `${results.length} songs available`}
             </Text>
           </Box>
 
           {/* Search Results / Skeleton Loading State */}
-          {loading ? (
+          {isLoading ? (
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
               <SongSearchSkeleton />
             </ScrollView>

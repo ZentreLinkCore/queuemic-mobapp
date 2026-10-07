@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { TextInput, ScrollView, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { TextInput, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
+import { AvatarBadge } from '../components/common/AvatarBadge';
 import { QRScannerModal } from '../components/room/QRScannerModal';
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
@@ -17,11 +18,12 @@ type Props = NativeStackScreenProps<RootStackParamList, 'JoinRoom'>;
 export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { setAuth, nickname: storedNickname } = useAuthStore();
+  const { setAuth, nickname: storedNickname, avatarColor } = useAuthStore();
   const { setCurrentRoom, lastRoom, setLastRoom } = useRoomStore();
 
+  const codeInputRef = useRef<TextInput>(null);
   const [roomCode, setRoomCode] = useState('');
-  const [nickname, setNickname] = useState(lastRoom?.nickname || storedNickname || '');
+  const [isCodeFocused, setIsCodeFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [rejoining, setRejoining] = useState(false);
   const [isScannerVisible, setIsScannerVisible] = useState(false);
@@ -87,27 +89,22 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
       setError('Please enter a valid 6-character room code');
       return;
     }
-    if (!nickname.trim()) {
-      setError('Please enter your singer nickname');
-      return;
-    }
 
     setLoading(true);
-    await joinRoom(roomCode.trim().toUpperCase(), nickname.trim());
+    await joinRoom(roomCode.trim().toUpperCase(), (storedNickname || 'Singer').trim());
     setLoading(false);
   };
 
   const handleRejoin = async () => {
     if (!lastRoom) return;
     setRejoining(true);
-    await joinRoom(lastRoom.code, lastRoom.nickname);
+    await joinRoom(lastRoom.code, lastRoom.nickname || storedNickname || 'Singer');
     setRejoining(false);
   };
 
   const handleScannedCode = async (scannedCode: string) => {
     setRoomCode(scannedCode);
-    const singerName = nickname.trim() || storedNickname || 'Singer';
-    setNickname(singerName);
+    const singerName = (storedNickname || 'Singer').trim();
 
     setLoading(true);
     await joinRoom(scannedCode, singerName);
@@ -150,8 +147,174 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
           </GlassCard>
         )}
 
-        {/* Scan Camera QR Feature Card */}
-        <GlassCard highlight accentColor="primary" padding="xl" marginBottom="l">
+        {/* 1. Manual 6-Digit Code Entry Card (Top) */}
+        <GlassCard highlight accentColor="secondary" padding="xl" marginBottom="l">
+          <Text variant="h3" marginBottom="xxs">
+            Enter Room Code
+          </Text>
+          <Text variant="bodyMuted" marginBottom="l">
+            Enter the 6-character code shown on the TV / Host screen.
+          </Text>
+
+          {error && (
+            <Box
+              flexDirection="row"
+              alignItems="center"
+              justifyContent="space-between"
+              backgroundColor="dangerGlow"
+              borderWidth={1}
+              borderColor="danger"
+              padding="m"
+              borderRadius="m"
+              marginBottom="m"
+            >
+              <Text variant="captionBold" color="dangerLight" flex={1} marginRight="s">
+                ⚠️ {error}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setError(null)}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                activeOpacity={0.7}
+                style={styles.dismissErrorBtn}
+              >
+                <Text variant="captionBold" color="dangerLight" fontSize={14}>
+                  ✕
+                </Text>
+              </TouchableOpacity>
+            </Box>
+          )}
+
+          {/* Singer Profile Badge */}
+          <Box
+            flexDirection="row"
+            alignItems="center"
+            backgroundColor="surfaceElevated"
+            borderWidth={1}
+            borderColor="secondaryGlow"
+            borderRadius="l"
+            padding="m"
+            marginBottom="l"
+            gap="s"
+          >
+            <AvatarBadge name={storedNickname || 'Singer'} color={avatarColor || '#06B6D4'} size={40} />
+            <Box flex={1}>
+              <Text variant="caption" color="textSubtle">
+                Joining As
+              </Text>
+              <Text variant="bodyBold" color="text">
+                {storedNickname || 'Singer'}
+              </Text>
+            </Box>
+          </Box>
+
+          <Box marginBottom="l">
+            <Box flexDirection="row" justifyContent="space-between" alignItems="center" marginBottom="s">
+              <Text variant="bodyBold">Room Code</Text>
+              {roomCode.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setRoomCode('');
+                    if (error) setError(null);
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  activeOpacity={0.7}
+                  style={styles.clearCodeBadge}
+                >
+                  <Text color="textMuted" fontSize={12} fontWeight="700">
+                    ✕ Clear Code
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </Box>
+
+            {/* 6-Slot Interactive Code Input */}
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={() => codeInputRef.current?.focus()}
+              style={styles.slotsContainer}
+            >
+              {[0, 1, 2, 3, 4, 5].map((index) => {
+                const char = roomCode[index] || '';
+                const isCurrent = isCodeFocused && index === roomCode.length;
+                const isFilled = Boolean(char);
+
+                return (
+                  <Box
+                    key={index}
+                    style={[
+                      styles.slotBox,
+                      {
+                        borderColor: isCurrent
+                          ? theme.colors.secondary
+                          : isFilled
+                          ? theme.colors.secondaryGlow
+                          : error
+                          ? theme.colors.danger
+                          : theme.colors.surfaceBorderLight,
+                        backgroundColor: isCurrent
+                          ? 'rgba(6, 182, 212, 0.12)'
+                          : isFilled
+                          ? 'rgba(6, 182, 212, 0.05)'
+                          : 'rgba(255, 255, 255, 0.04)',
+                      },
+                    ]}
+                  >
+                    {isFilled ? (
+                      <Text
+                        variant="h3"
+                        color="secondary"
+                        fontWeight="800"
+                        style={styles.slotText}
+                      >
+                        {char}
+                      </Text>
+                    ) : isCurrent ? (
+                      <Box style={styles.blinkingCursor}>
+                        <Text color="secondary" fontSize={22} fontWeight="300">
+                          |
+                        </Text>
+                      </Box>
+                    ) : (
+                      <Text color="textSubtle" fontSize={16} fontWeight="700">
+                        •
+                      </Text>
+                    )}
+                  </Box>
+                );
+              })}
+
+              {/* Invisible overlaid TextInput capturing native typing & focus */}
+              <TextInput
+                ref={codeInputRef}
+                style={styles.hiddenInput}
+                value={roomCode}
+                onFocus={() => setIsCodeFocused(true)}
+                onBlur={() => setIsCodeFocused(false)}
+                onChangeText={(t) => {
+                  const cleaned = t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+                  setRoomCode(cleaned);
+                  if (error) setError(null);
+                }}
+                maxLength={6}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                keyboardType="default"
+                caretHidden={true}
+              />
+            </TouchableOpacity>
+          </Box>
+
+          <NeonButton
+            title="Join QueueMic Room 🎤"
+            onPress={handleJoin}
+            loading={loading}
+            variant="secondary"
+            size="lg"
+          />
+        </GlassCard>
+
+        {/* 2. Scan Camera QR Feature Card (Bottom) */}
+        <GlassCard padding="xl" marginBottom="xl">
           <Box alignItems="center">
             <Box
               width={56}
@@ -167,10 +330,10 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
               <Text fontSize={26}>📷</Text>
             </Box>
             <Text variant="h3" marginBottom="xs" textAlign="center">
-              Instant Camera QR Scanner
+              Or Scan TV QR Code
             </Text>
             <Text variant="bodyMuted" textAlign="center" marginBottom="l" paddingHorizontal="m">
-              Point your camera at the Host's TV screen to join automatically in one tap without typing!
+              Point your camera at the Host's TV screen to join automatically in one tap without typing.
             </Text>
             <NeonButton
               title="⚡️ Open QR Camera Scanner"
@@ -180,81 +343,6 @@ export const JoinRoomScreen: React.FC<Props> = ({ navigation }) => {
               style={styles.fullWidth}
             />
           </Box>
-        </GlassCard>
-
-        {/* Manual 6-Digit Code Entry Card */}
-        <GlassCard padding="xl" marginBottom="xl">
-          <Text variant="h3" marginBottom="xxs">
-            Or Enter Code Manually
-          </Text>
-          <Text variant="bodyMuted" marginBottom="l">
-            Enter the 6-character code shown on the TV / Host screen.
-          </Text>
-
-          {error && (
-            <Box
-              backgroundColor="dangerGlow"
-              borderWidth={1}
-              borderColor="danger"
-              padding="m"
-              borderRadius="m"
-              marginBottom="m"
-            >
-              <Text variant="captionBold" color="dangerLight">
-                {error}
-              </Text>
-            </Box>
-          )}
-
-          <Box marginBottom="m">
-            <Text variant="bodyBold" marginBottom="s">
-              Room Code (6 Characters)
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                styles.codeInput,
-                {
-                  color: theme.colors.secondary,
-                  borderColor: theme.colors.surfaceBorderLight,
-                },
-              ]}
-              value={roomCode}
-              onChangeText={(t) => setRoomCode(t.toUpperCase())}
-              placeholder="e.g. K7P9X2"
-              placeholderTextColor={theme.colors.textSubtle}
-              maxLength={8}
-              autoCapitalize="characters"
-              autoCorrect={false}
-            />
-          </Box>
-
-          <Box marginBottom="l">
-            <Text variant="bodyBold" marginBottom="s">
-              Your Singer Nickname
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: theme.colors.text,
-                  borderColor: theme.colors.surfaceBorderLight,
-                },
-              ]}
-              value={nickname}
-              onChangeText={setNickname}
-              placeholder="e.g. Alex"
-              placeholderTextColor={theme.colors.textSubtle}
-            />
-          </Box>
-
-          <NeonButton
-            title="Join QueueMic Room 🎤"
-            onPress={handleJoin}
-            loading={loading}
-            variant="secondary"
-            size="lg"
-          />
         </GlassCard>
       </ScrollView>
 
@@ -276,20 +364,49 @@ const styles = StyleSheet.create({
   fullWidth: {
     width: '100%',
   },
-  input: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 16,
-    fontWeight: '600',
+  dismissErrorBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderRadius: 8,
   },
-  codeInput: {
-    fontFamily: 'monospace',
-    letterSpacing: 4,
-    fontSize: 22,
-    fontWeight: '800',
+  clearCodeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 8,
+  },
+  slotsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    position: 'relative',
+    marginVertical: 4,
+  },
+  slotBox: {
+    flex: 1,
+    height: 56,
+    marginHorizontal: 3,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slotText: {
     textAlign: 'center',
+    includeFontPadding: false,
+  },
+  blinkingCursor: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hiddenInput: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0.01,
+    color: 'transparent',
   },
 });

@@ -7,6 +7,8 @@ import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
+import { QRCodeModal } from '../components/room/QRCodeModal';
+import { MemberListSheet } from '../components/room/MemberListSheet';
 import { useRoomStore } from '../store/useRoomStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
@@ -22,13 +24,15 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   const {
     currentRoom,
     updateRoomSettings,
-    setQrModalVisible,
-    setMemberListVisible,
+    members,
     leaveRoom,
   } = useRoomStore();
   const { role } = useAuthStore();
   const { setCurrentPlaying, setQueue } = useQueueStore();
   const { resetPlayback } = usePlaybackStore();
+
+  const [isQrModalVisible, setIsQrModalVisible] = useState(false);
+  const [isMemberListVisible, setIsMemberListVisible] = useState(false);
 
   const [allowGuestReorder, setAllowGuestReorder] = useState(
     currentRoom?.settings?.allow_guest_reorder ??
@@ -196,18 +200,12 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
             <NeonButton
               title="📱 Show Room QR Code"
               variant="ghost"
-              onPress={() => {
-                navigation.goBack();
-                setQrModalVisible(true);
-              }}
+              onPress={() => setIsQrModalVisible(true)}
             />
             <NeonButton
               title="👥 Manage Party Members"
               variant="ghost"
-              onPress={() => {
-                navigation.goBack();
-                setMemberListVisible(true);
-              }}
+              onPress={() => setIsMemberListVisible(true)}
             />
           </Box>
         </GlassCard>
@@ -301,6 +299,21 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
           </GlassCard>
         )}
       </ScrollView>
+
+      {/* Modals rendered directly within SettingsScreen */}
+      <QRCodeModal
+        visible={isQrModalVisible}
+        roomCode={roomCode}
+        roomName={currentRoom?.name || 'QueueMic Room'}
+        onClose={() => setIsQrModalVisible(false)}
+      />
+
+      <MemberListSheet
+        visible={isMemberListVisible}
+        members={members}
+        onClose={() => setIsMemberListVisible(false)}
+        isCurrentUserHost={isHost}
+      />
     </Box>
   );
 };

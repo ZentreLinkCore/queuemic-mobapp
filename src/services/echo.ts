@@ -25,36 +25,108 @@ if (typeof window !== 'undefined') {
 }
 
 let echoInstance: any = null;
+let activeWsHost = '';
+
+// Room hooks re-subscribe when the connection is rebuilt — e.g. the backend's Reverb config arrived after a
+// room had already joined on the fallback host. Without this, that room is left on a disconnected socket.
+const echoResetListeners = new Set<() => void>();
+
+export function onEchoReset(listener: () => void): () => void {
+  echoResetListeners.add(listener);
+  return () => {
+    echoResetListeners.delete(listener);
+  };
+}
+
+let serverConfig: {
+  key?: string;
+  host?: string;
+  port?: number;
+  scheme?: string;
+  useTLS?: boolean;
+} | null = null;
+
+let isFetchingConfig = false;
+
+export async function fetchBroadcastingConfig(): Promise<any> {
+  if (serverConfig) return serverConfig;
+  if (isFetchingConfig) return null;
+  isFetchingConfig = true;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/broadcasting/config`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      serverConfig = data;
+      console.log('📡 [Broadcasting Config Loaded from Backend]:', serverConfig);
+      // Echo already connected on a fallback host: rebuild it on the backend's host and let rooms re-subscribe
+      const configHost = (serverConfig?.host || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      if (echoInstance && configHost && configHost !== activeWsHost) {
+        disconnectEcho();
+        echoResetListeners.forEach((listener) => listener());
+      }
+      return serverConfig;
+    }
+  } catch (e) {
+    console.log('ℹ️ [Broadcasting Config Fallback to Local Defaults]');
+  } finally {
+    isFetchingConfig = false;
+  }
+  return null;
+}
+
+// Eagerly initiate config fetch
+fetchBroadcastingConfig();
 
 export function getEcho(): any {
   if (echoInstance) return echoInstance;
 
-  try {
-    const appKey = process.env.EXPO_PUBLIC_REVERB_APP_KEY || 'hspbysq06uer8o1okops';
-    
-    // 1. Explicit Reverb Host / URL takes highest precedence
-    let wsHost = process.env.EXPO_PUBLIC_REVERB_HOST || '';
-    let wsPort = Number(process.env.EXPO_PUBLIC_REVERB_PORT || '8080');
-    let forceTLS = false;
+  // The eager config fetch may have failed (tunnel hiccup); try again — a late answer triggers a reset
+  if (!serverConfig && !isFetchingConfig) {
+    fetchBroadcastingConfig();
+  }
 
-    if (process.env.EXPO_PUBLIC_REVERB_HOST) {
-      wsHost = process.env.EXPO_PUBLIC_REVERB_HOST.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-      if (wsHost.includes('trycloudflare.com') || process.env.EXPO_PUBLIC_REVERB_SCHEME === 'https') {
+  try {
+    // 1. Highest priority: Dynamic config sent by backend API
+    // 2. Next: Explicit .env overrides
+    // 3. Fallback: Sensible defaults
+    const appKey = serverConfig?.key || process.env.EXPO_PUBLIC_REVERB_APP_KEY || '2n9ub0vuljc3wvqv0tgl';
+    
+    let wsHost = serverConfig?.host || process.env.EXPO_PUBLIC_REVERB_HOST || '';
+    let wsPort = serverConfig?.port ? Number(serverConfig.port) : Number(process.env.EXPO_PUBLIC_REVERB_PORT || '8082');
+    let forceTLS = serverConfig?.useTLS ?? (serverConfig?.scheme === 'https');
+
+    if (wsHost) {
+      wsHost = wsHost.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      if (wsHost.includes('trycloudflare.com') || wsPort === 443 || process.env.EXPO_PUBLIC_REVERB_SCHEME === 'https') {
         forceTLS = true;
         wsPort = 443;
       }
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      // On Web browser, connect directly to local Reverb instance
       wsHost = window.location.hostname || 'localhost';
-      wsPort = 8080;
+      wsPort = 8082;
       forceTLS = false;
     } else {
-      // Default to LAN IP or local IP for Reverb on port 8080
-      wsHost = '10.177.37.191';
-      wsPort = 8080;
-      forceTLS = false;
+      try {
+        const parsedUrl = new URL(API_BASE_URL);
+        wsHost = parsedUrl.hostname;
+        if (wsHost.includes('trycloudflare.com') || parsedUrl.protocol === 'https:') {
+          forceTLS = true;
+          wsPort = 443;
+        } else {
+          wsPort = 8082;
+          forceTLS = false;
+        }
+      } catch (e) {
+        wsHost = '10.177.37.191';
+        wsPort = 8082;
+        forceTLS = false;
+      }
     }
 
+    activeWsHost = wsHost;
     const authUrl = `${API_BASE_URL}/broadcasting/auth`;
 
     const PusherClass = resolveConstructor(PusherConstructor, 'Pusher');

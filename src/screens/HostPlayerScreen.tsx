@@ -40,10 +40,6 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     currentRoom,
     members,
     setMembers,
-    isQrModalVisible,
-    setQrModalVisible,
-    isMemberListVisible,
-    setMemberListVisible,
   } = useRoomStore();
 
   const { currentPlaying, queue, moveItem, removeFromQueue, skipSong } = useQueueStore();
@@ -60,6 +56,8 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     setState: setPlaybackState,
   } = usePlaybackStore();
 
+  const [isQrModalVisible, setIsQrModalVisible] = useState(false);
+  const [isMemberListVisible, setIsMemberListVisible] = useState(false);
   const [targetMemberForTransfer, setTargetMemberForTransfer] = useState<RoomMember | null>(null);
   const [seekTarget, setSeekTarget] = useState<number | null>(null);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
@@ -121,7 +119,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   const handleTransferHost = () => {
     if (targetMemberForTransfer) {
       setTargetMemberForTransfer(null);
-      setMemberListVisible(false);
+      setIsMemberListVisible(false);
       navigation.replace('GuestRoom', { roomCode });
     }
   };
@@ -185,7 +183,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
             <Box flexDirection="row" alignItems="center" gap="s">
               {/* QR Code Trigger Pill */}
               <TouchableOpacity
-                onPress={() => setQrModalVisible(true)}
+                onPress={() => setIsQrModalVisible(true)}
                 activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
@@ -209,7 +207,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
               {/* Members Count Pill */}
               <TouchableOpacity
-                onPress={() => setMemberListVisible(true)}
+                onPress={() => setIsMemberListVisible(true)}
                 activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
@@ -362,13 +360,13 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
         visible={isQrModalVisible}
         roomCode={roomCode}
         roomName={currentRoom?.name || 'QueueMic Room'}
-        onClose={() => setQrModalVisible(false)}
+        onClose={() => setIsQrModalVisible(false)}
       />
 
       <MemberListSheet
         visible={isMemberListVisible}
         members={members}
-        onClose={() => setMemberListVisible(false)}
+        onClose={() => setIsMemberListVisible(false)}
         onTransferHostClick={(member) => setTargetMemberForTransfer(member)}
         isCurrentUserHost={true}
       />

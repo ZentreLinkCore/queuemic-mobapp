@@ -192,7 +192,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
   });
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={styles.overlay}>
         <GlassCard style={styles.card} highlight>
           <View style={styles.header}>

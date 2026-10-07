@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { TouchableOpacity, ScrollView, Alert, Platform, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
@@ -7,6 +7,8 @@ import { Mic } from 'lucide-react-native';
 import { Box, Text, useTheme } from '../theme';
 import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
+import { AvatarBadge } from '../components/common/AvatarBadge';
+import { NicknameModal } from '../components/common/NicknameModal';
 import { roomApi } from '../api/roomApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
@@ -17,7 +19,17 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { currentRoom, leaveRoom } = useRoomStore();
-  const { role, clearAuth } = useAuthStore();
+  const { role, clearAuth, nickname, avatarColor } = useAuthStore();
+
+  const [isNicknameModalVisible, setIsNicknameModalVisible] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'CreateRoom' | 'JoinRoom' | null>(null);
+
+  // Prompt nickname modal automatically on app open if no nickname has been configured yet
+  useEffect(() => {
+    if (!nickname || !nickname.trim()) {
+      setIsNicknameModalVisible(true);
+    }
+  }, [nickname]);
 
   // Verify whether the cached active room still exists and is active in the backend
   useEffect(() => {
@@ -81,6 +93,33 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     clearAuth();
   };
 
+  const handleHostPress = () => {
+    if (!nickname || !nickname.trim()) {
+      setPendingAction('CreateRoom');
+      setIsNicknameModalVisible(true);
+      return;
+    }
+    navigation.navigate('CreateRoom');
+  };
+
+  const handleJoinPress = () => {
+    if (!nickname || !nickname.trim()) {
+      setPendingAction('JoinRoom');
+      setIsNicknameModalVisible(true);
+      return;
+    }
+    navigation.navigate('JoinRoom');
+  };
+
+  const handleNicknameSuccess = () => {
+    setIsNicknameModalVisible(false);
+    if (pendingAction) {
+      const action = pendingAction;
+      setPendingAction(null);
+      navigation.navigate(action);
+    }
+  };
+
   return (
     <Box flex={1} backgroundColor="mainBackground">
       <ScrollView
@@ -94,7 +133,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         ]}
       >
         {/* Top Header Hero */}
-        <Box alignItems="center" marginBottom="xxl" marginTop="xs">
+        <Box alignItems="center" marginBottom="l" marginTop="xs">
           <Box
             width={72}
             height={72}
@@ -131,6 +170,43 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             No passwords. No login. One host screen on the TV, everyone queues from their phone.
           </Text>
         </Box>
+
+        {/* Singer Profile Badge */}
+        {nickname ? (
+          <Box
+            flexDirection="row"
+            alignItems="center"
+            justifyContent="space-between"
+            backgroundColor="surfaceElevated"
+            borderWidth={1}
+            borderColor="surfaceBorderLight"
+            borderRadius="l"
+            paddingVertical="s"
+            paddingHorizontal="m"
+            marginBottom="l"
+          >
+            <Box flexDirection="row" alignItems="center" gap="s">
+              <AvatarBadge name={nickname} color={avatarColor || '#8B5CF6'} size={38} />
+              <Box>
+                <Text variant="caption" color="textSubtle">
+                  Current Singer Profile
+                </Text>
+                <Text variant="bodyBold" color="text">
+                  {nickname}
+                </Text>
+              </Box>
+            </Box>
+            <TouchableOpacity
+              onPress={() => setIsNicknameModalVisible(true)}
+              activeOpacity={0.7}
+              style={styles.editBadge}
+            >
+              <Text variant="captionBold" color="primaryLight">
+                ✏️ Change
+              </Text>
+            </TouchableOpacity>
+          </Box>
+        ) : null}
 
         {/* Active Session Quick-Resume Banner */}
         {currentRoom && (
@@ -196,7 +272,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           {/* Host Mode Card */}
           <TouchableOpacity
             activeOpacity={0.9}
-            onPress={() => navigation.navigate('CreateRoom')}
+            onPress={handleHostPress}
           >
             <GlassCard highlight accentColor="primary" padding="xl">
               <Box
@@ -240,7 +316,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
               <NeonButton
                 title="Create QueueMic Room →"
-                onPress={() => navigation.navigate('CreateRoom')}
+                onPress={handleHostPress}
                 variant="primary"
                 size="md"
               />
@@ -250,7 +326,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           {/* Guest Mode Card */}
           <TouchableOpacity
             activeOpacity={0.9}
-            onPress={() => navigation.navigate('JoinRoom')}
+            onPress={handleJoinPress}
           >
             <GlassCard highlight accentColor="secondary" padding="xl">
               <Box
@@ -294,7 +370,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
               <NeonButton
                 title="Enter Room Code →"
-                onPress={() => navigation.navigate('JoinRoom')}
+                onPress={handleJoinPress}
                 variant="secondary"
                 size="md"
               />
@@ -317,10 +393,18 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         {/* Brand Footer */}
         <Box alignItems="center" justifyContent="center" paddingVertical="l">
           <Text variant="badge" color="textSubtle" letterSpacing={2}>
-            POWERED BY QUEUEMIC CORE
+            POWERED BY ZENTRELINK CORE
           </Text>
         </Box>
       </ScrollView>
+
+      {/* Mandatory / Interactive Nickname Setup Modal */}
+      <NicknameModal
+        visible={isNicknameModalVisible}
+        isRequired={!nickname || !nickname.trim()}
+        onClose={() => setIsNicknameModalVisible(false)}
+        onSuccess={handleNicknameSuccess}
+      />
     </Box>
   );
 };
@@ -336,5 +420,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.45,
     shadowRadius: 14,
+  },
+  editBadge: {
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.4)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
 });

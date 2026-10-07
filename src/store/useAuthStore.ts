@@ -17,6 +17,8 @@ interface AuthState {
     avatarColor: string;
     role: MemberRole;
   }) => void;
+  setNickname: (nickname: string, avatarColor?: string) => void;
+  setAvatarColor: (avatarColor: string) => void;
   setRole: (role: MemberRole) => void;
   clearAuth: () => void;
 }
@@ -32,6 +34,13 @@ export const useAuthStore = create<AuthState>()(
       // Generated once per install and persisted; the server reuses this device's guest seat on rejoin
       deviceUuid: `device-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 12)}`,
       setAuth: (payload) => set((state) => ({ ...state, ...payload })),
+      setNickname: (nickname, avatarColor) =>
+        set((state) => ({
+          ...state,
+          nickname: nickname.trim(),
+          ...(avatarColor ? { avatarColor } : {}),
+        })),
+      setAvatarColor: (avatarColor) => set({ avatarColor }),
       setRole: (role) => set({ role }),
       clearAuth: () =>
         set({

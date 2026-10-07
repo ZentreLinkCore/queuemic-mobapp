@@ -1,12 +1,12 @@
 import React from 'react';
+import { StyleSheet, Platform } from 'react-native';
 import { Box, Text } from '../../theme';
-import { NeonButton } from '../common/NeonButton';
 
 interface EmptyQueueStateProps {
-  onSearchPress: () => void;
+  onSearchPress?: () => void;
 }
 
-export const EmptyQueueState: React.FC<EmptyQueueStateProps> = ({ onSearchPress }) => {
+export const EmptyQueueState: React.FC<EmptyQueueStateProps> = () => {
   return (
     <Box
       alignItems="center"
@@ -21,17 +21,18 @@ export const EmptyQueueState: React.FC<EmptyQueueStateProps> = ({ onSearchPress 
       marginVertical="l"
     >
       <Box
-        width={72}
-        height={72}
-        borderRadius="full"
+        width={76}
+        height={76}
+        borderRadius="round"
         backgroundColor="surfaceElevated"
-        borderWidth={1}
+        borderWidth={1.5}
         borderColor="primaryGlow"
         alignItems="center"
         justifyContent="center"
         marginBottom="m"
+        style={styles.iconCircle}
       >
-        <Text fontSize={36}>🎙️</Text>
+        <Text style={styles.emojiText}>🎙️</Text>
       </Box>
 
       <Text variant="h3" marginBottom="xs" textAlign="center">
@@ -40,18 +41,29 @@ export const EmptyQueueState: React.FC<EmptyQueueStateProps> = ({ onSearchPress 
       <Text
         variant="bodyMuted"
         textAlign="center"
-        marginBottom="l"
         paddingHorizontal="m"
       >
         Be the first to queue your favorite song. Search from millions of karaoke hits.
       </Text>
-
-      <NeonButton
-        title="⚡️ Search & Add Song"
-        onPress={onSearchPress}
-        variant="primary"
-        size="md"
-      />
     </Box>
   );
 };
+
+const styles = StyleSheet.create({
+  iconCircle: {
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 6,
+    overflow: 'visible',
+  },
+  emojiText: {
+    fontSize: 36,
+    lineHeight: Platform.select({ ios: 46, android: 48, default: 46 }),
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
+    overflow: 'visible',
+  },
+});
