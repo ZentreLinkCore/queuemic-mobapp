@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { TextInput, Modal, StyleSheet } from 'react-native';
+import React from 'react';
+import { Modal, StyleSheet } from 'react-native';
 import { Mic } from 'lucide-react-native';
 import { Box, Text, useTheme } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
 import { NeonButton } from '../common/NeonButton';
+import { AvatarBadge } from '../common/AvatarBadge';
+import { useAuthStore } from '../../store/useAuthStore';
 import { Song } from '../../types';
 
 interface AddSingerModalProps {
@@ -22,7 +24,8 @@ export const AddSingerModal: React.FC<AddSingerModalProps> = ({
   onCancel,
 }) => {
   const theme = useTheme();
-  const [singerName, setSingerName] = useState(defaultSingerName);
+  const { nickname: storedNickname, avatarColor } = useAuthStore();
+  const displayName = (defaultSingerName || storedNickname || 'Singer').trim();
 
   if (!song) return null;
 
@@ -53,24 +56,27 @@ export const AddSingerModal: React.FC<AddSingerModalProps> = ({
             {song.artist}
           </Text>
 
-          <Box width="100%" marginBottom="xl">
-            <Text variant="captionBold" marginBottom="xs">
-              Singer Name / Nickname
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: theme.colors.text,
-                  borderColor: theme.colors.surfaceBorderLight,
-                },
-              ]}
-              value={singerName}
-              onChangeText={setSingerName}
-              placeholder="Enter singer name..."
-              placeholderTextColor={theme.colors.textSubtle}
-              autoCapitalize="words"
-            />
+          <Box
+            width="100%"
+            backgroundColor="surfaceHighlight"
+            borderWidth={1}
+            borderColor="surfaceBorder"
+            borderRadius="l"
+            padding="m"
+            flexDirection="row"
+            alignItems="center"
+            gap="m"
+            marginBottom="xl"
+          >
+            <AvatarBadge name={displayName} color={avatarColor || '#8B5CF6'} size={44} />
+            <Box flex={1}>
+              <Text variant="caption" color="textMuted">
+                Queuing as
+              </Text>
+              <Text variant="bodyBold" color="text" numberOfLines={1}>
+                {displayName}
+              </Text>
+            </Box>
           </Box>
 
           <Box flexDirection="row" width="100%" gap="m">
@@ -85,7 +91,7 @@ export const AddSingerModal: React.FC<AddSingerModalProps> = ({
               <NeonButton
                 title="Add to Queue"
                 variant="primary"
-                onPress={() => onConfirm(singerName.trim() || defaultSingerName)}
+                onPress={() => onConfirm(displayName)}
               />
             </Box>
           </Box>
@@ -103,14 +109,5 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     alignItems: 'center',
-  },
-  input: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    fontWeight: '600',
   },
 });
