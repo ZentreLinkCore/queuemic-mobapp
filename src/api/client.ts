@@ -6,28 +6,29 @@ import { useAuthStore } from '../store/useAuthStore';
 export function getApiBaseUrl(): string {
   const port = process.env.EXPO_PUBLIC_API_PORT || '8000';
 
-  // 1. Web browser environment
+  // 1. Explicit custom URL (e.g. Laravel Cloud, Cloudflare tunnel, ngrok, production API)
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    let url = process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '');
+    // Only append port if it's an IP address without port or localhost without port (not a full domain or https url)
+    if (!url.match(/:\d+$/) && !url.startsWith('https://') && !url.includes('.') && !url.includes('localhost')) {
+      url = `${url}:${port}`;
+    }
+    return url.endsWith('/api/v1') ? url : `${url}/api/v1`;
+  }
+
+  // 2. Web browser environment
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const host = window.location.hostname || 'localhost';
     return `http://${host}:${port}/api/v1`;
   }
 
-  // 2. Dynamic Expo hostUri (automatically matches the exact IP the phone used to download Expo bundle)
+  // 3. Dynamic Expo hostUri (automatically matches the exact IP the phone used to download Expo bundle)
   const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoClient?.hostUri;
   if (hostUri && !hostUri.includes('exp.direct')) {
     const ip = hostUri.split(':')[0];
     if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
       return `http://${ip}:${port}/api/v1`;
     }
-  }
-
-  // 3. Explicit custom tunnel or URL (e.g. cloudflare, ngrok, or production API)
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    let url = process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
-    if (!url.match(/:\d+$/) && !url.includes('trycloudflare.com') && !url.includes('.ngrok') && !url.includes('.app')) {
-      url = `${url}:${port}`;
-    }
-    return url.endsWith('/api/v1') ? url : `${url}/api/v1`;
   }
 
   // 4. Android emulator fallback
