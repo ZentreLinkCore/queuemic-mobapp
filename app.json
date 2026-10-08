@@ -36,7 +36,16 @@
     "extra": {
       "eas": {
         "projectId": "3cc61800-4eff-47b9-a2d1-09bce253a518"
+      },
+      "expo-status-bar": {
+        "style": "light"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3cc61800-4eff-47b9-a2d1-09bce253a518"
     }
   }
 }
