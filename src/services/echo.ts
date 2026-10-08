@@ -196,6 +196,14 @@ export function getEcho(): any {
       }),
     });
 
+    pusherClient.connection.bind('state_change', (states: any) => {
+      console.log(`📡 [Reverb WebSocket State]: ${states.previous} -> ${states.current}`);
+    });
+
+    pusherClient.connection.bind('connected', () => {
+      console.log(`🟢 [Reverb WebSocket Connected Successfully] (${activeConnection})`);
+    });
+
     pusherClient.connection.bind('error', (err: any) => {
       console.warn(`🔴 [Reverb WebSocket Connection Error]:`, err);
     });

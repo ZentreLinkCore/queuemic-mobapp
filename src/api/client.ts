@@ -4,40 +4,9 @@ import { Platform } from 'react-native';
 import { useAuthStore } from '../store/useAuthStore';
 
 export function getApiBaseUrl(): string {
-  const port = process.env.EXPO_PUBLIC_API_PORT || '8000';
-
-  // 1. Explicit custom URL (e.g. Laravel Cloud, Cloudflare tunnel, ngrok, production API)
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    let url = process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '');
-    // Only append port if it's an IP address without port or localhost without port (not a full domain or https url)
-    if (!url.match(/:\d+$/) && !url.startsWith('https://') && !url.includes('.') && !url.includes('localhost')) {
-      url = `${url}:${port}`;
-    }
-    return url.endsWith('/api/v1') ? url : `${url}/api/v1`;
-  }
-
-  // 2. Web browser environment
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    const host = window.location.hostname || 'localhost';
-    return `http://${host}:${port}/api/v1`;
-  }
-
-  // 3. Dynamic Expo hostUri (automatically matches the exact IP the phone used to download Expo bundle)
-  const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoClient?.hostUri;
-  if (hostUri && !hostUri.includes('exp.direct')) {
-    const ip = hostUri.split(':')[0];
-    if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
-      return `http://${ip}:${port}/api/v1`;
-    }
-  }
-
-  // 4. Android emulator fallback
-  if (Platform.OS === 'android' && !Constants.isDevice) {
-    return `http://10.0.2.2:${port}/api/v1`;
-  }
-
-  // 5. Fallback default
-  return `http://10.177.37.191:${port}/api/v1`;
+  const envUrl = process.env.EXPO_PUBLIC_API_URL || 'https://api-queuemic.laravel.cloud';
+  const cleanUrl = envUrl.trim().replace(/\/+$/, '');
+  return cleanUrl.endsWith('/api/v1') ? cleanUrl : `${cleanUrl}/api/v1`;
 }
 
 export const API_BASE_URL = getApiBaseUrl();
