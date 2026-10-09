@@ -31,7 +31,8 @@ import { RoomMember, KaraokeQueueItem } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HostPlayer'>;
 
-const HEARTBEAT_INTERVAL_MS = 4000;
+// Guests extrapolate between reports, so a slow beat is enough; every broadcast is billed per Pusher subscriber
+const HEARTBEAT_INTERVAL_MS = 30000;
 
 export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   const theme = useTheme();
@@ -165,6 +166,8 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const handleSkip = async () => {
+    // Next always starts playing, even if the video was paused: the new player is built with this state
+    setPlaybackState('playing');
     skipSong();
     try {
       await playbackApi.skipSong(roomCode);
@@ -175,6 +178,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // A song that plays to the end is completed, not skipped: advance with /next
   const handleSongEnd = async () => {
+    setPlaybackState('playing');
     skipSong();
     try {
       await playbackApi.nextSong(roomCode);

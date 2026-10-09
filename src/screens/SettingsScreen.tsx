@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ScrollView, Switch, Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ScrollView, Switch, Alert, Platform, StyleSheet, TouchableOpacity, Animated, useWindowDimensions } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,6 +47,29 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   const maxQueuePerUser: number | null =
     currentRoom?.settings?.max_queue_per_user ?? currentRoom?.settings?.maxQueuePerUser ?? null;
   const [isClosing, setIsClosing] = useState(false);
+
+  // The navigator's own animation is off for this screen: it slides in from the right and slides back out on any
+  // exit (header back, hardware back, or the room closing)
+  const { width: windowWidth } = useWindowDimensions();
+  const slide = useRef(new Animated.Value(0)).current;
+  const isLeavingRef = useRef(false);
+
+  useEffect(() => {
+    Animated.timing(slide, { toValue: 1, duration: 260, useNativeDriver: true }).start();
+  }, [slide]);
+
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', (e) => {
+        if (isLeavingRef.current) return;
+        e.preventDefault();
+        isLeavingRef.current = true;
+        Animated.timing(slide, { toValue: 0, duration: 260, useNativeDriver: true }).start(() =>
+          navigation.dispatch(e.data.action)
+        );
+      }),
+    [navigation, slide]
+  );
 
   const isHost = role === 'host';
 
@@ -128,7 +151,15 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   return (
-    <Box flex={1} backgroundColor="mainBackground">
+    <Animated.View
+      style={[
+        styles.root,
+        {
+          transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [windowWidth, 0] }) }],
+        },
+      ]}
+    >
+      <Box backgroundColor="mainBackground" style={styles.drawer}>
       <HeaderBar
         title="Room Settings"
         subtitle={`Code: ${roomCode}`}
@@ -348,11 +379,18 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
         onClose={() => setIsMemberListVisible(false)}
         isCurrentUserHost={isHost}
       />
-    </Box>
+      </Box>
+    </Animated.View>
   );
 };
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  drawer: {
+    flex: 1,
+  },
   scrollContent: {
     padding: 16,
   },

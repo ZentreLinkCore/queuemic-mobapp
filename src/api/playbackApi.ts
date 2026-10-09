@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import { PlaybackSession, PlaybackState, ApiResponse } from '../types';
 import { toServerTime } from '../services/serverClock';
+import { getEcho } from '../services/echo';
 
 export const playbackApi = {
   /**
@@ -28,7 +29,9 @@ export const playbackApi = {
         queue_item_id: queueItemId,
         // Callers report the position as of right now; stamp it on the shared server timeline
         position_at_ms: toServerTime(Date.now()),
-      }
+      },
+      // Lets the server skip delivering this broadcast back to the sender's own socket
+      { headers: { 'X-Socket-ID': getEcho().socketId?.() } }
     );
     return response.data;
   },

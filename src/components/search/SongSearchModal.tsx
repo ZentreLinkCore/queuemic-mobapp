@@ -58,7 +58,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { nickname } = useAuthStore();
-  const { queue, addToQueue } = useQueueStore();
+  const { queue, currentPlaying, addToQueue } = useQueueStore();
 
   const [isRendered, setIsRendered] = useState(visible);
   const animValue = useRef(new Animated.Value(0)).current;
@@ -156,7 +156,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
         if (res.success && res.data) {
           addToQueue(res.data);
         }
-        handleAnimatedClose();
+        // Stays open so more songs can be added; the result row flips to "Queued"
       } catch (err: any) {
         console.warn('⚠️ [Queue API Error]:', err);
         const message =
@@ -321,7 +321,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.list}
               renderItem={({ item }) => {
-                const isQueued = queue.some((q) => q.songId === item.id);
+                const isQueued = currentPlaying?.songId === item.id || queue.some((q) => q.songId === item.id);
                 return (
                   <SongSearchResultItem
                     song={item}
