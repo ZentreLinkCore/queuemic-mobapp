@@ -31,7 +31,16 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen name="GuestRoom" component={GuestRoomScreen} />
       <Stack.Screen name="HostPlayer" component={HostPlayerScreen} />
       <Stack.Screen name="SongSearch" component={SongSearchScreen} />
-      <Stack.Screen name="Settings" component={SettingsScreen} />
+      {/* Side drawer over a transparent modal: the host player stays mounted underneath, so the video keeps playing */}
+      <Stack.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{
+          presentation: 'transparentModal',
+          animation: 'none', // SettingsScreen animates itself: slide in and out
+          contentStyle: { backgroundColor: 'transparent' },
+        }}
+      />
     </Stack.Navigator>
   );
 };
