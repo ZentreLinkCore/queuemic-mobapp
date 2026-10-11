@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { FlatList, TouchableOpacity, StyleSheet, Alert, Platform, useWindowDimensions } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { FlatList, TouchableOpacity, StyleSheet, Alert, Platform, useWindowDimensions, BackHandler, DeviceEventEmitter, NativeModules } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,6 +29,7 @@ import { playbackApi } from '../api/playbackApi';
 import { roomApi } from '../api/roomApi';
 import { autoExitRoomSession, applyOwnRole } from '../navigation/navigationRef';
 import { RoomMember, KaraokeQueueItem } from '../types';
+import { backgroundPlayback } from '../services/backgroundPlayback';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HostPlayer'>;
 
@@ -63,10 +65,45 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   const [targetMemberForTransfer, setTargetMemberForTransfer] = useState<RoomMember | null>(null);
   const [seekTarget, setSeekTarget] = useState<number | null>(null);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
+  const [isInPip, setIsInPip] = useState(false);
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('onPictureInPictureModeChanged', (inPip: boolean) => {
+      console.log('📺 [PiP Mode Changed]:', inPip);
+      setIsInPip(inPip);
+    });
+    return () => sub.remove();
+  }, []);
+
+  const dimensions = useWindowDimensions();
+  const isPipMode = isInPip || (dimensions.width > dimensions.height && dimensions.height < 320 && !isFullscreen);
 
   useKeepAwakeHost(true);
   useEchoRoom(roomCode, true);
   useAutoLandscapeFullscreen();
+
+  // Foreground service + notification while a song is on stage, playing or paused
+  useEffect(() => {
+    if (currentPlaying && (playbackState === 'playing' || playbackState === 'paused')) {
+      backgroundPlayback.startBackgroundService({
+        songTitle: currentPlaying.song?.title || 'Karaoke Track',
+        singerName: currentPlaying.singerName || 'Singer',
+        roomCode,
+        isPlaying: playbackState === 'playing',
+      });
+    } else {
+      backgroundPlayback.stopBackgroundService();
+    }
+  }, [currentPlaying?.id, playbackState, roomCode]);
+
+  useEffect(() => () => backgroundPlayback.stopBackgroundService(true), []);
+
+  // Android PiP only while the host is playing; every other screen, role and state leaves the app normally
+  useEffect(() => {
+    const pip = NativeModules.QueueMicPip as { setPipEnabled: (enabled: boolean) => void } | undefined;
+    pip?.setPipEnabled(playbackState === 'playing');
+    return () => pip?.setPipEnabled(false);
+  }, [playbackState]);
 
   useEffect(() => {
     resetPlayback();
@@ -78,6 +115,33 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       ScreenOrientation.unlockAsync().catch(() => {});
     };
   }, []);
+
+  // Protect host stage against accidental system back button presses. Only while focused: the player stays
+  // mounted under Settings, and a global listener there would swallow Back before React Navigation sees it
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
+    const onBackPress = () => {
+      Alert.alert(
+        'Exit Party Room?',
+        'Do you want to end this room, or minimize the app to keep karaoke playing in the background?',
+        [
+          { text: 'Keep Playing', style: 'cancel' },
+          {
+            text: 'End Party',
+            style: 'destructive',
+            onPress: () => {
+              roomApi.closeRoom(roomCode).catch(() => {});
+              autoExitRoomSession();
+            },
+          },
+        ]
+      );
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backHandler.remove();
+  }, [roomCode]));
 
   useEffect(() => {
     roomApi
@@ -177,6 +241,32 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   // A song that plays to the end is completed, not skipped: advance with /next
+  // Notification buttons, headset unplugged, phone calls: the native service reports, the existing handlers act.
+  // Refs keep the one subscription calling the latest handlers instead of a stale render's
+  const handlersRef = React.useRef({ handlePlayPause, handleSkip });
+  useEffect(() => {
+    handlersRef.current = { handlePlayPause, handleSkip };
+  });
+  const pausedBySystemRef = React.useRef(false);
+  useEffect(() => {
+    const sub = backgroundPlayback.subscribe((event) => {
+      const state = usePlaybackStore.getState().state;
+      if (event === 'toggle') {
+        handlersRef.current.handlePlayPause();
+      } else if (event === 'skip') {
+        handlersRef.current.handleSkip();
+      } else if (event === 'noisy' || event === 'call_started') {
+        if (state !== 'playing') return;
+        pausedBySystemRef.current = event === 'call_started';
+        handlersRef.current.handlePlayPause();
+      } else if (event === 'call_ended' && pausedBySystemRef.current) {
+        pausedBySystemRef.current = false;
+        if (state === 'paused') handlersRef.current.handlePlayPause();
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
   const handleSongEnd = async () => {
     setPlaybackState('playing');
     skipSong();
@@ -207,8 +297,8 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   return (
     <Box flex={1} backgroundColor="mainBackground">
-      <StatusBar hidden={isFullscreen} />
-      {!isFullscreen && (
+      <StatusBar hidden={isFullscreen || isPipMode} />
+      {!isFullscreen && !isPipMode && (
         <HeaderBar
           title={currentRoom?.name || 'QueueMic Host'}
           subtitle={`Host TV Control • Code: ${roomCode}`}
@@ -288,19 +378,20 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       )}
 
       {/* Portrait: video above the queue. Landscape: video left, queue sidebar right */}
-      <Box flex={1} flexDirection={showQueueSidebar ? 'row' : 'column'}>
+      <Box flex={1} flexDirection={showQueueSidebar && !isPipMode ? 'row' : 'column'}>
         {/* Embedded Edge-to-Edge Video Lyrics Player & Controls Deck */}
         <Box
           style={[
-            !isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill,
-            showQueueSidebar && styles.playerColumnLandscape,
+            (!isFullscreen && !isPipMode) ? styles.playerWrapperNormal : StyleSheet.absoluteFill,
+            showQueueSidebar && !isPipMode && styles.playerColumnLandscape,
           ]}
           backgroundColor="black"
         >
           <HostVideoPlayer
             currentSong={currentPlaying}
             playbackState={playbackState}
-            isFullscreen={isFullscreen}
+            isFullscreen={isFullscreen || isPipMode}
+            isPictureInPicture={isPipMode}
             onSongEnd={handleSongEnd}
             onPlaybackStateChange={setPlaybackState}
             onToggleFullscreen={toggleFullscreen}
@@ -318,7 +409,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
             }}
           />
 
-          {!isFullscreen && (
+          {!isFullscreen && !isPipMode && (
             <PlaybackControls
               currentSong={currentPlaying}
               playbackState={playbackState}
@@ -335,7 +426,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
         </Box>
 
         {/* Queue List with Modern Reorder Buttons */}
-        <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
+        <Box flex={1} style={(isFullscreen || isPipMode) ? styles.hidden : undefined}>
           <FlatList
             data={queue}
             keyExtractor={(item) => item.id.toString()}

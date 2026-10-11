@@ -107,3 +107,15 @@ export interface ApiResponse<T> {
   message?: string;
   code?: string;
 }
+
+export type UpdateType = 'none' | 'optional' | 'required';
+
+export interface AppVersionData {
+  latest_version: string;
+  minimum_supported_version: string;
+  release_notes: string;
+  update_type: UpdateType;
+  download_url: string;
+  is_ota_compatible: boolean;
+  published_at?: string;
+}
