@@ -3,6 +3,12 @@ const path = require('path');
 const { withProjectBuildGradle, withDangerousMod, createRunOncePlugin } = require('@expo/config-plugins');
 
 const withAndroidNdk = (config, ndkVersion = '28.0.12674087') => {
+  // EAS Build runs on Linux with its own pre-installed Expo NDK and Android SDK.
+  // Only apply local workaround when developing on Windows.
+  if (process.platform !== 'win32') {
+    return config;
+  }
+
   config = withProjectBuildGradle(config, (modConfig) => {
     let contents = modConfig.modResults.contents;
     if (!contents.includes('ext {') || !contents.includes('ndkVersion =')) {

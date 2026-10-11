@@ -7,11 +7,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0D0E15",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0D0E15"
-    },
     "ios": {
       "supportsTablet": true,
       "buildNumber": "2"
@@ -20,11 +15,6 @@
       "package": "com.queuemic.app",
       "versionCode": 2,
       "backgroundColor": "#0D0E15",
-      "splash": {
-        "image": "./assets/splash-icon.png",
-        "resizeMode": "contain",
-        "backgroundColor": "#0D0E15"
-      },
       "adaptiveIcon": {
         "backgroundColor": "#0D0E15",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -47,6 +37,7 @@
           "backgroundColor": "#0D0E15"
         }
       ],
+      "expo-updates",
       "./plugins/withPictureInPicture",
       "./plugins/withBackgroundPlayback",
       "./plugins/withAndroidNdk",
