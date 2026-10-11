@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, StyleSheet, Linking, ScrollView } from 'react-native';
+import { Modal, StyleSheet, Linking, ScrollView, NativeModules } from 'react-native';
 import { Box, Text } from '../../theme';
 import { GlassCard } from './GlassCard';
 import { NeonButton } from './NeonButton';
@@ -42,6 +42,8 @@ export const VersionUpdateModal: React.FC = () => {
 
     if (versionInfo.download_url) {
       try {
+        const pip = NativeModules.QueueMicPip as { setPipEnabled: (enabled: boolean) => void } | undefined;
+        pip?.setPipEnabled(false);
         await Linking.openURL(versionInfo.download_url);
       } catch (err) {
         console.warn('⚠️ [Open Download URL Error]:', err);

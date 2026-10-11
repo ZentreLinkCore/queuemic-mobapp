@@ -98,12 +98,14 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   useEffect(() => () => backgroundPlayback.stopBackgroundService(true), []);
 
-  // Android PiP only while the host is playing; every other screen, role and state leaves the app normally
+  // Android PiP only while in the party room and music is actively playing on stage;
+  // if paused, stopped, no song in queue, or outside room, PiP will not activate.
   useEffect(() => {
+    const isPlaying = Boolean(currentPlaying && playbackState === 'playing');
     const pip = NativeModules.QueueMicPip as { setPipEnabled: (enabled: boolean) => void } | undefined;
-    pip?.setPipEnabled(playbackState === 'playing');
+    pip?.setPipEnabled(isPlaying);
     return () => pip?.setPipEnabled(false);
-  }, [playbackState]);
+  }, [playbackState, currentPlaying?.id]);
 
   useEffect(() => {
     resetPlayback();

@@ -1,7 +1,9 @@
-const { withProjectBuildGradle, createRunOncePlugin } = require('@expo/config-plugins');
+const fs = require('fs');
+const path = require('path');
+const { withProjectBuildGradle, withDangerousMod, createRunOncePlugin } = require('@expo/config-plugins');
 
 const withAndroidNdk = (config, ndkVersion = '28.0.12674087') => {
-  return withProjectBuildGradle(config, (modConfig) => {
+  config = withProjectBuildGradle(config, (modConfig) => {
     let contents = modConfig.modResults.contents;
     if (!contents.includes('ext {') || !contents.includes('ndkVersion =')) {
       const extBlock = `ext {\n  ndkVersion = "${ndkVersion}"\n}\n\n`;
@@ -15,9 +17,23 @@ const withAndroidNdk = (config, ndkVersion = '28.0.12674087') => {
       }
       modConfig.modResults.contents = contents;
     }
-
     return modConfig;
   });
+
+  config = withDangerousMod(config, [
+    'android',
+    async (modConfig) => {
+      if (process.platform === 'win32') {
+        const localProps = path.join(modConfig.modRequest.platformProjectRoot, 'local.properties');
+        if (!fs.existsSync(localProps)) {
+          fs.writeFileSync(localProps, 'sdk.dir=C\\:\\\\Users\\\\johnl\\\\AppData\\\\Local\\\\Android\\\\Sdk\n');
+        }
+      }
+      return modConfig;
+    },
+  ]);
+
+  return config;
 };
 
 module.exports = createRunOncePlugin(withAndroidNdk, 'withAndroidNdk', '1.0.0');
