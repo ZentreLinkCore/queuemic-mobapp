@@ -9,6 +9,7 @@ import { ThemeProvider } from '@shopify/restyle';
 import { theme } from './src/theme';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationRef } from './src/navigation/navigationRef';
+import { VersionUpdateModal } from './src/components/common/VersionUpdateModal';
 
 const queryClient = new QueryClient();
 
@@ -86,6 +87,7 @@ export default function App() {
               <NavigationContainer theme={navTheme} ref={navigationRef}>
                 <StatusBar style="light" />
                 <RootNavigator />
+                <VersionUpdateModal />
               </NavigationContainer>
             </QueryClientProvider>
           </SafeAreaProvider>

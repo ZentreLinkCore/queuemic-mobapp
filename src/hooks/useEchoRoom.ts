@@ -238,15 +238,28 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
     };
     connection?.bind('state_change', resyncOnReconnect);
 
-    // Presence while the app is in the foreground, even when nothing plays: the host's keeps the room open
+    // Presence while in foreground, OR while host is actively playing in the background
     const presenceTimer = setInterval(() => {
-      if (AppState.currentState !== 'active') return;
+      const isPlayingInBackground = isHost && usePlaybackStore.getState().state === 'playing';
+      if (AppState.currentState !== 'active' && !isPlayingInBackground) return;
       roomApi.heartbeat(normalizedCode).catch((err: any) => {
         if (err?.code === 'ROOM_NOT_FOUND') {
           autoExitRoomSession(err?.message || 'This party room no longer exists or has ended.');
         }
       });
     }, PRESENCE_HEARTBEAT_MS);
+
+    // Guests catch up the moment they return from the background: events sent meanwhile are never replayed
+    // Up to 500 ms of random delay, so a room full of phones waking at once doesn't hit the API in one burst
+    let lastAppState = AppState.currentState;
+    let resumeSyncTimer: ReturnType<typeof setTimeout> | undefined;
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (!isHost && lastAppState !== 'active' && nextState === 'active') {
+        clearTimeout(resumeSyncTimer);
+        resumeSyncTimer = setTimeout(fetchInitialSync, Math.random() * 500);
+      }
+      lastAppState = nextState;
+    });
 
     channel.listen('.member.joined', (event: any) => {
       addMember({
@@ -293,6 +306,8 @@ export function useEchoRoom(roomCode: string | undefined, isHost: boolean = fals
 
     return () => {
       clearInterval(presenceTimer);
+      appStateSub.remove();
+      clearTimeout(resumeSyncTimer);
       connection?.unbind('state_change', resyncOnReconnect);
       echo.leave(`room.${normalizedCode}`);
     };

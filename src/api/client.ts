@@ -2,6 +2,7 @@ import axios from 'axios';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { useAuthStore } from '../store/useAuthStore';
+import { useAppVersionStore } from '../store/useAppVersionStore';
 
 export function getApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL || 'https://api-queuemic.laravel.cloud';
@@ -24,7 +25,10 @@ export const apiClient = axios.create({
   timeout: 20000,
 });
 
-// Inject transient bearer session token and dynamic baseURL on every outgoing request
+// Current app version from expoConfig
+export const CURRENT_APP_VERSION = Constants.expoConfig?.version || '1.0.0';
+
+// Inject transient bearer session token, version headers, and dynamic baseURL on every outgoing request
 apiClient.interceptors.request.use(
   (config) => {
     config.baseURL = getApiBaseUrl();
@@ -33,6 +37,10 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
       config.headers['X-Session-Token'] = token;
     }
+
+    config.headers['X-App-Version'] = CURRENT_APP_VERSION;
+    config.headers['X-Platform'] = Platform.OS;
+
     const fullUrl = config.baseURL ? `${config.baseURL.replace(/\/+$/, '')}/${(config.url || '').replace(/^\/+/, '')}` : config.url;
     console.log(`🌐 [API Request -> ${config.method?.toUpperCase()}]: ${fullUrl}`);
     return config;
@@ -60,6 +68,12 @@ apiClient.interceptors.response.use(
       status: status,
       rawError: error,
     });
+
+    if (status === 426 || data?.code === 'UPDATE_REQUIRED') {
+      const minVersion = data?.errors?.minimum_version;
+      const downloadUrl = data?.errors?.download_url;
+      useAppVersionStore.getState().triggerRequiredUpdate(minVersion, downloadUrl, CURRENT_APP_VERSION);
+    }
 
     const errorPayload = typeof data === 'object' && data !== null ? { ...data, status: status ?? error?.status } : error;
     return Promise.reject(errorPayload);

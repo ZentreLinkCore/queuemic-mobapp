@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { Mic } from 'lucide-react-native';
@@ -8,11 +9,13 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
 import { roomApi } from '../api/roomApi';
 import { autoExitRoomSession } from '../navigation/navigationRef';
+import { checkAppVersion } from '../services/versionChecker';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
 export const SplashScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     let resolved = false;
@@ -22,6 +25,10 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
       const isHydrated = useAuthStore.persist.hasHydrated() && useRoomStore.persist.hasHydrated();
       if (!isHydrated && !force) return;
       resolved = true;
+
+      // Not awaited: the update modal is mounted app-wide and a required update cannot be dismissed, so it
+      // covers whichever screen loads next — a slow or unreachable version endpoint never holds the splash
+      checkAppVersion();
 
       const auth = useAuthStore.getState();
       const roomState = useRoomStore.getState();
@@ -116,7 +123,7 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
 
       <Box
         position="absolute"
-        bottom={36}
+        bottom={Math.max(insets.bottom + 28, 56)}
         backgroundColor="surfaceElevated"
         paddingHorizontal="m"
         paddingVertical="xs"

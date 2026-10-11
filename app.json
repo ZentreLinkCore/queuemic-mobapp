@@ -2,16 +2,18 @@
   "expo": {
     "name": "QueueMic",
     "slug": "queuemic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0D0E15",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "buildNumber": "2"
     },
     "android": {
       "package": "com.queuemic.app",
+      "versionCode": 2,
       "backgroundColor": "#0D0E15",
       "adaptiveIcon": {
         "backgroundColor": "#0D0E15",
@@ -19,7 +21,13 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.WAKE_LOCK",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "plugins": [
       [
@@ -28,7 +36,10 @@
           "style": "light",
           "backgroundColor": "#0D0E15"
         }
-      ]
+      ],
+      "./plugins/withPictureInPicture",
+      "./plugins/withBackgroundPlayback",
+      "./plugins/withAndroidNdk"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

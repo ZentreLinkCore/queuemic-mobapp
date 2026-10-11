@@ -14,6 +14,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore } from '../store/usePlaybackStore';
 import { roomApi } from '../api/roomApi';
+import { navigateToHome } from '../navigation/navigationRef';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
@@ -120,7 +121,7 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
       setCurrentPlaying(null);
       setQueue([]);
       setIsClosing(false);
-      navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
+      navigateToHome();
     }
   };
 

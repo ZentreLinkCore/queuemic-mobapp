@@ -72,6 +72,8 @@ interface HostVideoPlayerProps {
   muted?: boolean;
   /** Shows a "Listen on this phone" / "Mute" toggle on the video when provided */
   onToggleMute?: () => void;
+  /** Android picture-in-picture: pins the video to the top of the floating window */
+  isPictureInPicture?: boolean;
 }
 
 const formatTime = (totalSecs: number = 0) => {
@@ -81,8 +83,43 @@ const formatTime = (totalSecs: number = 0) => {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
+const INJECTED_BG_PLAYBACK_JS = `
+  (function() {
+    try {
+      Object.defineProperties(document, {
+        'hidden': { value: false, configurable: true, writable: false },
+        'visibilityState': { value: 'visible', configurable: true, writable: false },
+        'webkitHidden': { value: false, configurable: true, writable: false },
+        'webkitVisibilityState': { value: 'visible', configurable: true, writable: false }
+      });
+      Object.defineProperties(window, {
+        'hidden': { value: false, configurable: true, writable: false },
+        'visibilityState': { value: 'visible', configurable: true, writable: false }
+      });
+    } catch(e) {}
+    var cancelEvent = function(e) {
+      if (e) {
+        e.stopImmediatePropagation && e.stopImmediatePropagation();
+        e.stopPropagation && e.stopPropagation();
+      }
+    };
+    window.addEventListener('visibilitychange', cancelEvent, true);
+    document.addEventListener('visibilitychange', cancelEvent, true);
+    window.addEventListener('webkitvisibilitychange', cancelEvent, true);
+    document.addEventListener('webkitvisibilitychange', cancelEvent, true);
+    window.addEventListener('blur', cancelEvent, true);
+  })();
+  true;
+`;
+
 // Helper to generate official YouTube Iframe API HTML for Mobile WebViews
-const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: number = 0, muted: boolean = false) => `
+const getYouTubeHtml = (
+  videoId: string,
+  isPlaying: boolean,
+  startTimeSec: number = 0,
+  muted: boolean = false,
+  pictureInPicture: boolean = false
+) => `
 <!DOCTYPE html>
 <html>
 <head>
@@ -117,9 +154,15 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
       opacity: 0 !important;
       visibility: hidden !important;
     }
+    /* PiP: the WebView can be laid out taller than the floating window, so a centred video drops below its edge.
+       Pinned to the top, the full-width 16:9 window lines up with the PiP window exactly */
+    body.pip #player-container {
+      top: 0;
+      transform: translate(-50%, 0);
+    }
   </style>
 </head>
-<body>
+<body${pictureInPicture ? ' class="pip"' : ''}>
   <div id="player-container"><div id="player"></div></div>
   <script>
     var tag = document.createElement('script');
@@ -130,6 +173,10 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
     var player = null;
     // Guests start muted; React toggles this through window.setKaraokeMuted
     var karaokeMuted = ${muted ? 'true' : 'false'};
+    window.isKaraokePlaying = ${isPlaying ? 'true' : 'false'};
+    var MAX_RESUME_ATTEMPTS = 3;
+    var RESUME_WINDOW_MS = 5000;
+    var resumeAttempts = [];
 
     function applyVolume(target) {
       if (karaokeMuted) {
@@ -182,6 +229,7 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
 
     function onPlayerStateChange(event) {
       if (event.data === YT.PlayerState.ENDED) {
+        window.isKaraokePlaying = false;
         try {
           var p = document.getElementById('player');
           if (p) p.classList.add('hide-player');
@@ -189,12 +237,28 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
         } catch(e) {}
         postMsg({ type: 'ended' });
       } else if (event.data === YT.PlayerState.PLAYING) {
+        window.isKaraokePlaying = true;
         try {
           var p = document.getElementById('player');
           if (p) p.classList.remove('hide-player');
         } catch(e) {}
         postMsg({ type: 'playing' });
       } else if (event.data === YT.PlayerState.PAUSED) {
+        if (window.isKaraokePlaying) {
+          // A pause QueueMic did not ask for (backgrounding): resume, but give up when the system keeps pausing
+          // (an incoming call, say) so the room state reports the pause instead of fighting it every 50 ms
+          var now = Date.now();
+          resumeAttempts = resumeAttempts.filter(function(t) { return now - t < RESUME_WINDOW_MS; });
+          if (resumeAttempts.length < MAX_RESUME_ATTEMPTS) {
+            resumeAttempts.push(now);
+            setTimeout(function() {
+              if (window.isKaraokePlaying && player && player.playVideo) {
+                player.playVideo();
+              }
+            }, 50);
+            return;
+          }
+        }
         postMsg({ type: 'paused' });
       } else if (event.data === YT.PlayerState.BUFFERING) {
         postMsg({ type: 'buffering' });
@@ -206,6 +270,7 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
     }
 
     window.playKaraoke = function() {
+      window.isKaraokePlaying = true;
       if (player && player.playVideo) {
         try { applyVolume(player); } catch(e) {}
         player.playVideo();
@@ -220,6 +285,7 @@ const getYouTubeHtml = (videoId: string, isPlaying: boolean, startTimeSec: numbe
     };
 
     window.pauseKaraoke = function() {
+      window.isKaraokePlaying = false;
       if (player && player.pauseVideo) {
         player.pauseVideo();
       }
@@ -262,6 +328,7 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   followHost = false,
   muted = false,
   onToggleMute,
+  isPictureInPicture = false,
 }) => {
   // The video only shows while it is really playing; otherwise our cover hides YouTube's own UI
   const [videoPhase, setVideoPhase] = useState<VideoPhase>('loading');
@@ -305,9 +372,15 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
   mutedRef.current = muted;
   const followHostRef = useRef(followHost);
   followHostRef.current = followHost;
+  // Read when a player is created, so a song that changes while in PiP still starts pinned to the top
+  const pictureInPictureRef = useRef(isPictureInPicture);
+  pictureInPictureRef.current = isPictureInPicture;
 
   // Built once per video — rebuilding it on play/pause or time changes would reload the WebView and restart the song
-  const nativeHtml = useMemo(() => getYouTubeHtml(videoId, isPlaying, startSeconds, mutedRef.current), [videoId]);
+  const nativeHtml = useMemo(
+    () => getYouTubeHtml(videoId, isPlaying, startSeconds, mutedRef.current, pictureInPictureRef.current),
+    [videoId]
+  );
 
   // Single control surface for both the web YT.Player and the native WebView player
   // Browsers refuse unmuted autoplay without a user gesture and the player then just sits there. Shortly after a
@@ -416,7 +489,8 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
         clearRevealTimer();
         setVideoPhase('paused');
         if (followHost) {
-          if (isPlaying) sendCommand('play');
+          // A guest's video pausing in the background is wanted; only a pause on screen is put back in step
+          if (isPlaying && AppState.currentState === 'active') sendCommand('play');
         } else if (isPlaying) {
           onPlaybackStateChange?.('paused');
         }
@@ -542,14 +616,18 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     sendCommand(isPlaying ? 'play' : 'pause');
   }, [isPlaying]);
 
-  // The OS pauses WebView video while the app is backgrounded; put it back in step when the user returns
-  // (guests then re-align their position on the next drift check)
+  // The OS may attempt to pause WebView media while the app is backgrounded; keep playback running continuously
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (nextAppState === 'active') sendCommand(isPlaying ? 'play' : 'pause');
+      if (nextAppState === 'active') {
+        sendCommand(isPlaying ? 'play' : 'pause');
+      } else if (nextAppState === 'background' && isPlaying && !followHost) {
+        // Host minimized / switched apps: reinforce continuous playback. Guests are left to pause and save battery
+        sendCommand('play');
+      }
     });
     return () => subscription.remove();
-  }, [isPlaying]);
+  }, [isPlaying, followHost]);
 
   // Mute toggle: apply to whichever player is live (the native HTML is built once per video)
   useEffect(() => {
@@ -567,6 +645,14 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     }
     webViewRef.current?.injectJavaScript(`window.setKaraokeMuted && window.setKaraokeMuted(${muted ? 'true' : 'false'}); true;`);
   }, [muted]);
+
+  // Toggled in place: rebuilding the HTML would reload the WebView and restart the song
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    webViewRef.current?.injectJavaScript(
+      `document.body && document.body.classList.toggle('pip', ${isPictureInPicture ? 'true' : 'false'}); true;`
+    );
+  }, [isPictureInPicture]);
 
   // Support external seek target
   useEffect(() => {
@@ -674,6 +760,9 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
             mixedContentMode="always"
             allowsFullscreenVideo={true}
             scrollEnabled={false}
+            androidLayerType="hardware"
+            automaticallyAdjustContentInsets={false}
+            injectedJavaScriptBeforeContentLoaded={followHost ? undefined : INJECTED_BG_PLAYBACK_JS}
             onMessage={(event) => {
               try {
                 handlePlayerEvent(JSON.parse(event.nativeEvent.data));
