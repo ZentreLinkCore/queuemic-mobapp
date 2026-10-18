@@ -14,6 +14,7 @@ const PIP_MODULE_NAME = 'QueueMicPip';
 // JS owns the decision: HostPlayerScreen enables PiP only while the host is playing
 const pipModuleSource = (pkg) => `package ${pkg}
 
+import android.os.Build
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -22,8 +23,25 @@ class QueueMicPipModule(reactContext: ReactApplicationContext) : ReactContextBas
   override fun getName(): String = NAME
 
   @ReactMethod
-  fun setPipEnabled(enabled: Boolean) {
+  fun setPipConfig(enabled: Boolean, isPlaying: Boolean, canControl: Boolean) {
     pipEnabled = enabled
+    pipIsPlaying = isPlaying
+    pipCanControl = canControl
+    currentActivity?.let { activity ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        activity.runOnUiThread {
+          try {
+            val method = activity.javaClass.getMethod("updatePipActions")
+            method.invoke(activity)
+          } catch (e: Exception) {}
+        }
+      }
+    }
+  }
+
+  @ReactMethod
+  fun setPipEnabled(enabled: Boolean) {
+    setPipConfig(enabled, true, true)
   }
 
   companion object {
@@ -32,6 +50,12 @@ class QueueMicPipModule(reactContext: ReactApplicationContext) : ReactContextBas
     // Read by MainActivity.onUserLeaveHint on the UI thread, written from the JS thread
     @Volatile
     var pipEnabled = false
+
+    @Volatile
+    var pipIsPlaying = true
+
+    @Volatile
+    var pipCanControl = true
   }
 }
 `;
@@ -64,20 +88,101 @@ class QueueMicPipPackage : BaseReactPackage() {
 `;
 
 const PIP_IMPORTS = `import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.graphics.drawable.Icon
 import android.util.Rational
 import android.content.res.Configuration
+import android.os.Build
 import androidx.lifecycle.Lifecycle
 import com.facebook.react.fabric.FabricUIManager
 import com.facebook.react.uimanager.UIManagerHelper
-import com.facebook.react.uimanager.common.UIManagerType`;
+import com.facebook.react.uimanager.common.UIManagerType
+import java.util.ArrayList`;
 
 const PIP_METHODS = `
+  private val pipActionReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      val action = intent?.action ?: return
+      if (action.endsWith(".PIP_TOGGLE")) {
+        QueueMicPlaybackService.emit(applicationContext, "toggle")
+      } else if (action.endsWith(".PIP_SKIP")) {
+        QueueMicPlaybackService.emit(applicationContext, "skip")
+      }
+    }
+  }
+  private var pipReceiverRegistered = false
+
+  fun buildPipActions(): List<RemoteAction> {
+    if (!QueueMicPipModule.pipCanControl) return emptyList()
+    val actions = ArrayList<RemoteAction>()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      try {
+        val isPlaying = QueueMicPipModule.pipIsPlaying
+        val toggleIconRes = if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        val toggleTitle = if (isPlaying) "Pause" else "Play"
+        val toggleIntent = PendingIntent.getBroadcast(
+          this,
+          101,
+          Intent(packageName + ".PIP_TOGGLE").setPackage(packageName),
+          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        actions.add(RemoteAction(Icon.createWithResource(this, toggleIconRes), toggleTitle, toggleTitle, toggleIntent))
+
+        val skipIntent = PendingIntent.getBroadcast(
+          this,
+          102,
+          Intent(packageName + ".PIP_SKIP").setPackage(packageName),
+          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        actions.add(RemoteAction(Icon.createWithResource(this, android.R.drawable.ic_media_next), "Next", "Next", skipIntent))
+      } catch (e: Exception) {
+        // Fallback gracefully
+      }
+    }
+    return actions
+  }
+
+  fun updatePipActions() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      try {
+        if (isInPictureInPictureMode) {
+          val params = PictureInPictureParams.Builder()
+            .setActions(buildPipActions())
+            .build()
+          setPictureInPictureParams(params)
+        }
+      } catch (e: Exception) {}
+    }
+  }
+
+  private fun registerPipReceiverIfNeeded() {
+    if (pipReceiverRegistered) return
+    try {
+      val filter = IntentFilter().apply {
+        addAction(packageName + ".PIP_TOGGLE")
+        addAction(packageName + ".PIP_SKIP")
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        registerReceiver(pipActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+      } else {
+        registerReceiver(pipActionReceiver, filter)
+      }
+      pipReceiverRegistered = true
+    } catch (e: Exception) {}
+  }
+
   override fun onUserLeaveHint() {
     super.onUserLeaveHint()
-    // Off unless the host is playing: guests, other screens and the app's own outgoing intents leave normally
+    // Off unless playback is active on stage
     if (!QueueMicPipModule.pipEnabled) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       try {
+        registerPipReceiverIfNeeded()
         val aspectRatio = Rational(16, 9)
         val metrics = resources.displayMetrics
         val widthPx = metrics.widthPixels
@@ -88,6 +193,7 @@ const PIP_METHODS = `
         val params = PictureInPictureParams.Builder()
             .setAspectRatio(aspectRatio)
             .setSourceRectHint(rect)
+            .setActions(buildPipActions())
             .build()
         enterPictureInPictureMode(params)
       } catch (e: Exception) {
@@ -98,6 +204,9 @@ const PIP_METHODS = `
 
   override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
     super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    if (isInPictureInPictureMode) {
+      registerPipReceiverIfNeeded()
+    }
     try {
       // RN 0.86 runs bridgeless: reactInstanceManager is unavailable, so go through ReactHost
       val reactContext = reactHost?.currentReactContext ?: return
@@ -117,7 +226,18 @@ const PIP_METHODS = `
       // Ignore if React context is not ready
     }
   }
+
+  override fun onDestroy() {
+    if (pipReceiverRegistered) {
+      try {
+        unregisterReceiver(pipActionReceiver)
+        pipReceiverRegistered = false
+      } catch (e: Exception) {}
+    }
+    super.onDestroy()
+  }
 `;
+
 
 function setPiPManifest(config) {
   return withAndroidManifest(config, (modConfig) => {

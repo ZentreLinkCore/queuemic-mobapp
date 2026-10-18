@@ -1,5 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { FlatList, TouchableOpacity, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  NativeModules,
+  DeviceEventEmitter,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +34,7 @@ import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackS
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
 import { useEchoRoom } from '../hooks/useEchoRoom';
 import { useAutoLandscapeFullscreen } from '../hooks/useAutoLandscapeFullscreen';
+import { backgroundPlayback } from '../services/backgroundPlayback';
 import { roomApi } from '../api/roomApi';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
@@ -142,6 +151,56 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
+  const [isInPip, setIsInPip] = useState(false);
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('onPictureInPictureModeChanged', (inPip: boolean) => {
+      setIsInPip(inPip);
+    });
+    return () => sub.remove();
+  }, []);
+
+  const isPipMode = isInPip || (windowWidth > windowHeight && windowHeight < 320 && !isFullscreen);
+
+  // Android PiP for guest when music is actively playing and on the video stage
+  // Pause/Next actions in PiP will only be shown if host allowed guest playback control (canControlPlayback)
+  useEffect(() => {
+    const isPlaying = Boolean(currentPlaying && playbackState === 'playing');
+    const pip = NativeModules.QueueMicPip as {
+      setPipConfig?: (enabled: boolean, isPlaying: boolean, canControl: boolean) => void;
+      setPipEnabled?: (enabled: boolean) => void;
+    } | undefined;
+    const shouldEnable = viewMode === 'video' && isPlaying;
+    if (pip?.setPipConfig) {
+      pip.setPipConfig(shouldEnable, playbackState === 'playing', canControlPlayback);
+    } else {
+      pip?.setPipEnabled?.(shouldEnable);
+    }
+    return () => {
+      if (pip?.setPipConfig) {
+        pip.setPipConfig(false, false, false);
+      } else {
+        pip?.setPipEnabled?.(false);
+      }
+    };
+  }, [viewMode, playbackState, currentPlaying?.id, canControlPlayback]);
+
+  const handlersRef = useRef({ handlePlayPause, handleSkip });
+  useEffect(() => {
+    handlersRef.current = { handlePlayPause, handleSkip };
+  });
+
+  useEffect(() => {
+    const sub = backgroundPlayback.subscribe((event) => {
+      if (!canControlPlayback) return;
+      if (event === 'toggle') {
+        handlersRef.current.handlePlayPause();
+      } else if (event === 'skip') {
+        handlersRef.current.handleSkip();
+      }
+    });
+    return () => sub.remove();
+  }, [canControlPlayback]);
+
   const handleMoveQueueItem = async (queueId: number, direction: 'up' | 'down' | 'top' | 'bottom') => {
     if (!canReorder) return;
     moveItem(queueId, direction);
@@ -190,7 +249,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     <Box flex={1} backgroundColor="mainBackground">
       <StatusBar hidden={isFullscreen} />
 
-      {!isFullscreen && (
+      {!isFullscreen && !isPipMode && (
         <>
           <HeaderBar
             title={currentRoom?.name || 'QueueMic Room'}
@@ -322,9 +381,9 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
               Kept mounted in DOM/native tree at all times to prevent YouTube player destruction on tab switch */}
           <Box
             style={
-              viewMode === 'progress' && !isFullscreen
+              viewMode === 'progress' && !isFullscreen && !isPipMode
                 ? styles.playerHidden
-                : !isFullscreen
+                : !isFullscreen && !isPipMode
                 ? styles.playerWrapperNormal
                 : StyleSheet.absoluteFill
             }
@@ -333,7 +392,8 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
             <HostVideoPlayer
               currentSong={currentPlaying}
               playbackState={playbackState}
-              isFullscreen={isFullscreen}
+              isFullscreen={isFullscreen || isPipMode}
+              isPictureInPicture={isPipMode}
               onToggleFullscreen={toggleFullscreen}
               onPlayPause={canControlPlayback ? handlePlayPause : undefined}
               onSkip={canControlPlayback ? handleSkip : undefined}
@@ -350,7 +410,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
               }}
             />
 
-            {!isFullscreen && (
+            {!isFullscreen && !isPipMode && (
               <PlaybackControls
                 currentSong={currentPlaying}
                 playbackState={playbackState}
@@ -367,7 +427,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
           </Box>
 
           {/* Live Progress View Mode: Renders GuestPlaybackBar matching web */}
-          {viewMode === 'progress' && !isFullscreen && (
+          {viewMode === 'progress' && !isFullscreen && !isPipMode && (
             <GuestPlaybackBar
               currentSong={currentPlaying}
               playbackState={playbackState}
@@ -383,7 +443,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
         </Box>
 
         {/* Right Column / Queue Pane */}
-        <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
+        <Box flex={1} style={(isFullscreen || isPipMode) ? styles.hidden : undefined}>
           <FlatList
             data={queue}
             keyExtractor={(item) => item.id.toString()}
@@ -439,14 +499,14 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
       </Box>
 
       <SongSearchModal
-        visible={isSearchModalVisible}
+        visible={isSearchModalVisible && !isPipMode}
         roomCode={roomCode}
         onClose={() => setIsSearchModalVisible(false)}
       />
 
       {/* QR Code Scannable Modal */}
       <QRCodeModal
-        visible={isQRCodeModalVisible}
+        visible={isQRCodeModalVisible && !isPipMode}
         roomCode={roomCode}
         roomName={currentRoom?.name || 'QueueMic Room'}
         onClose={() => setIsQRCodeModalVisible(false)}
@@ -454,7 +514,7 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
 
       {/* Connected Members Bottom Sheet */}
       <MemberListSheet
-        visible={isMemberListVisible}
+        visible={isMemberListVisible && !isPipMode}
         members={members}
         onClose={() => setIsMemberListVisible(false)}
         isCurrentUserHost={false}

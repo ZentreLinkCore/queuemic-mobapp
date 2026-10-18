@@ -117,9 +117,22 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   // if paused, stopped, no song in queue, or outside room, PiP will not activate.
   useEffect(() => {
     const isPlaying = Boolean(currentPlaying && playbackState === 'playing');
-    const pip = NativeModules.QueueMicPip as { setPipEnabled: (enabled: boolean) => void } | undefined;
-    pip?.setPipEnabled(isPlaying);
-    return () => pip?.setPipEnabled(false);
+    const pip = NativeModules.QueueMicPip as {
+      setPipConfig?: (enabled: boolean, isPlaying: boolean, canControl: boolean) => void;
+      setPipEnabled?: (enabled: boolean) => void;
+    } | undefined;
+    if (pip?.setPipConfig) {
+      pip.setPipConfig(isPlaying, playbackState === 'playing', true);
+    } else {
+      pip?.setPipEnabled?.(isPlaying);
+    }
+    return () => {
+      if (pip?.setPipConfig) {
+        pip.setPipConfig(false, false, false);
+      } else {
+        pip?.setPipEnabled?.(false);
+      }
+    };
   }, [playbackState, currentPlaying?.id]);
 
   useEffect(() => {
@@ -469,20 +482,20 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
       {/* Modals */}
       <SongSearchModal
-        visible={isSearchModalVisible}
+        visible={isSearchModalVisible && !isPipMode}
         roomCode={roomCode}
         onClose={() => setIsSearchModalVisible(false)}
       />
 
       <QRCodeModal
-        visible={isQrModalVisible}
+        visible={isQrModalVisible && !isPipMode}
         roomCode={roomCode}
         roomName={currentRoom?.name || 'QueueMic Room'}
         onClose={() => setIsQrModalVisible(false)}
       />
 
       <MemberListSheet
-        visible={isMemberListVisible}
+        visible={isMemberListVisible && !isPipMode}
         members={members}
         onClose={() => setIsMemberListVisible(false)}
         onTransferHostClick={(member) => setTargetMemberForTransfer(member)}
@@ -490,7 +503,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
       />
 
       <TransferHostModal
-        visible={!!targetMemberForTransfer}
+        visible={!!targetMemberForTransfer && !isPipMode}
         targetMember={targetMemberForTransfer}
         onConfirm={handleTransferHost}
         onCancel={() => setTargetMemberForTransfer(null)}
