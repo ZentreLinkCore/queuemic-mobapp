@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { colors } from '../../theme/colors';
-import { GlassCard } from '../common/GlassCard';
+import { View, Text, StyleSheet, TouchableOpacity, Image, Platform } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Radio, Mic, Music, Play, Pause, SkipForward } from 'lucide-react-native';
+import { AnimatedEqualizer } from '../common/AnimatedEqualizer';
 import { KaraokeQueueItem, PlaybackState } from '../../types';
 
 interface GuestPlaybackBarProps {
@@ -28,123 +29,144 @@ export const GuestPlaybackBar: React.FC<GuestPlaybackBarProps> = ({
   playbackState,
   currentTimeSeconds = 0,
   durationSeconds = 0,
-  onToggleFullscreen,
-  isFullscreen = false,
   canControlPlayback = false,
   onPlayPause,
   onSkip,
 }) => {
   const isPlaying = playbackState === 'playing';
   const isBuffering = playbackState === 'buffering';
+  const song = currentSong?.song;
+  const totalDuration = durationSeconds > 0 ? durationSeconds : song?.durationSeconds || 0;
   const progressPercent =
-    durationSeconds > 0
-      ? Math.min(100, Math.max(0, (currentTimeSeconds / durationSeconds) * 100))
+    totalDuration > 0
+      ? Math.min(100, Math.max(0, (currentTimeSeconds / totalDuration) * 100))
       : 0;
 
-  return (
-    <View style={styles.container}>
-      {/* Top Header: Live TV Stream Indicator & On Stage Singer */}
-      <View style={styles.topRow}>
-        <View style={styles.streamBadge}>
-          <View
-            style={[
-              styles.statusDot,
-              isPlaying
-                ? styles.statusDotLive
-                : isBuffering
-                ? styles.statusDotBuffering
-                : styles.statusDotPaused,
-            ]}
-          />
-          <Text style={styles.statusLabel}>
-            {isPlaying
-              ? 'LIVE TV SYNC'
-              : isBuffering
-              ? 'SYNCING...'
-              : 'PAUSED'}
-          </Text>
+  if (!currentSong) {
+    return (
+      <View style={styles.wrapper}>
+        <View style={styles.card}>
+          <View style={styles.idleRow}>
+            <View style={styles.idleDot} />
+            <Text style={styles.idleText}>Stage is waiting for next song...</Text>
+          </View>
         </View>
+      </View>
+    );
+  }
 
-        {currentSong?.singerName ? (
-          <View style={styles.singerBadge}>
-            <Text style={styles.singerIcon}>🎤</Text>
-            <Text style={styles.singerText} numberOfLines={1}>
-              On Stage: <Text style={styles.singerHighlight}>{currentSong.singerName}</Text>
+  return (
+    <View style={styles.wrapper}>
+      <View style={styles.card}>
+        {/* Top Header Row: Live TV Sync Indicator & Singer Badge */}
+        <View style={styles.topRow}>
+          <View style={styles.streamBadge}>
+            {isPlaying ? (
+              <AnimatedEqualizer isPlaying={true} color="#10B981" size="sm" />
+            ) : (
+              <View
+                style={[
+                  styles.statusDot,
+                  isBuffering ? styles.statusDotBuffering : styles.statusDotPaused,
+                ]}
+              />
+            )}
+            <Radio
+              size={14}
+              color={isPlaying ? '#10B981' : isBuffering ? '#F59E0B' : '#94A3B8'}
+              strokeWidth={2.4}
+            />
+            <Text
+              style={[
+                styles.statusLabel,
+                { color: isPlaying ? '#10B981' : isBuffering ? '#F59E0B' : '#94A3B8' },
+              ]}
+            >
+              {isPlaying ? 'LIVE TV SYNC' : isBuffering ? 'SYNCING...' : 'PAUSED'}
             </Text>
           </View>
-        ) : (
-          <Text style={styles.idleSingerText}>QueueMic Live</Text>
-        )}
-      </View>
 
-      {/* Song Title */}
-      <View style={styles.titleRow}>
-        {currentSong ? (
-          <Text style={styles.songTitle} numberOfLines={1}>
-            {currentSong.song?.title || 'Karaoke Track'}
-          </Text>
-        ) : (
-          <Text style={styles.idleText}>Waiting for the next song to start...</Text>
-        )}
-      </View>
-
-      {/* Real-time Synchronized Scrubber */}
-      <View style={styles.progressSection}>
-        <Text style={styles.timeText}>{formatTime(currentTimeSeconds)}</Text>
-        <View style={styles.progressBarTrack}>
-          <View style={[styles.progressBarFill, { width: `${progressPercent}%` }]} />
-          <View style={[styles.scrubberThumb, { left: `${Math.max(0, progressPercent - 1)}%` }]} />
+          {currentSong?.singerName && (
+            <View style={styles.singerPill}>
+              <Mic size={12} color="#C084FC" strokeWidth={2.4} />
+              <Text style={styles.singerName} numberOfLines={1}>
+                {currentSong.singerName}
+              </Text>
+            </View>
+          )}
         </View>
-        <Text style={styles.timeText}>
-          {durationSeconds > 0 ? formatTime(durationSeconds) : '--:--'}
-        </Text>
-      </View>
 
-      {/* Bottom Action Row */}
-      <View style={styles.bottomRow}>
-        {/* Guest Controls (Active if allowed in Room Settings) */}
-        {canControlPlayback && currentSong ? (
-          <View style={styles.controlsRow}>
+        {/* Middle Row: Album Art Thumbnail & Song Title / Artist */}
+        <View style={styles.songRow}>
+          {song?.thumbnailUrl ? (
+            <Image
+              source={{ uri: song.thumbnailUrl }}
+              style={styles.thumbnail}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={styles.thumbnailPlaceholder}>
+              <Music size={22} color="#94A3B8" />
+            </View>
+          )}
+
+          <View style={styles.songInfo}>
+            <Text style={styles.songTitle} numberOfLines={1}>
+              {song?.title || 'Unknown Title'}
+            </Text>
+            <Text style={styles.artistName} numberOfLines={1}>
+              {song?.artist || 'YouTube'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Synchronized Gradient Progress Bar */}
+        <View style={styles.progressContainer}>
+          <View style={styles.progressBarTrack}>
+            <LinearGradient
+              colors={['#8B5CF6', '#EC4899', '#06B6D4']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={[styles.progressBarFill, { width: `${progressPercent}%` }]}
+            />
+          </View>
+          <View style={styles.timeRow}>
+            <Text style={styles.timeText}>{formatTime(currentTimeSeconds)}</Text>
+            <Text style={styles.timeText}>{formatTime(totalDuration)}</Text>
+          </View>
+        </View>
+
+        {/* Optional Guest Controls (if allowed by room host) */}
+        {canControlPlayback && (
+          <View style={styles.guestControlsRow}>
             {onPlayPause && (
               <TouchableOpacity
                 onPress={onPlayPause}
-                style={[styles.heroPlayBtn, isPlaying ? styles.heroPauseBtn : styles.heroPlayBtnActive]}
+                style={styles.guestControlBtn}
                 activeOpacity={0.8}
               >
-                <Text style={styles.heroPlayIcon}>{isPlaying ? '⏸' : '▶'}</Text>
-                <Text style={styles.heroPlayText}>{isPlaying ? 'Pause' : 'Play'}</Text>
+                {isPlaying ? (
+                  <Pause size={13} color="#FFFFFF" strokeWidth={2.4} />
+                ) : (
+                  <Play size={13} color="#FFFFFF" strokeWidth={2.4} />
+                )}
+                <Text style={styles.guestControlText}>
+                  {isPlaying ? 'Pause' : 'Play'}
+                </Text>
               </TouchableOpacity>
             )}
 
             {onSkip && (
               <TouchableOpacity
                 onPress={onSkip}
-                style={styles.skipPillBtn}
+                style={styles.guestControlBtn}
                 activeOpacity={0.8}
               >
-                <Text style={styles.skipPillIcon}>⏭</Text>
-                <Text style={styles.skipPillText}>Next</Text>
+                <SkipForward size={13} color="#FFFFFF" strokeWidth={2.4} />
+                <Text style={styles.guestControlText}>Skip</Text>
               </TouchableOpacity>
             )}
           </View>
-        ) : (
-          <View style={styles.statusTip}>
-            <Text style={styles.statusTipText}>🎧 Audio & video synced with TV</Text>
-          </View>
-        )}
-
-        {/* Fullscreen Button */}
-        {onToggleFullscreen && (
-          <TouchableOpacity
-            onPress={onToggleFullscreen}
-            style={styles.fullscreenBtn}
-            activeOpacity={0.7}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Text style={styles.fullscreenText}>
-              {isFullscreen ? '⊡ Exit' : '⛶ Fullscreen'}
-            </Text>
-          </TouchableOpacity>
         )}
       </View>
     </View>
@@ -152,19 +174,22 @@ export const GuestPlaybackBar: React.FC<GuestPlaybackBarProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: 'rgba(12, 12, 22, 0.96)',
+  wrapper: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  card: {
+    backgroundColor: '#111222',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    padding: 16,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 6,
   },
   streamBadge: {
     flexDirection: 'row',
@@ -172,190 +197,146 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statusDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
   },
-  statusDotLive: {
-    backgroundColor: colors.success,
-    shadowColor: colors.success,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 6,
-    elevation: 4,
-  },
   statusDotBuffering: {
-    backgroundColor: colors.accent,
+    backgroundColor: '#F59E0B',
   },
   statusDotPaused: {
-    backgroundColor: colors.warning,
+    backgroundColor: '#94A3B8',
   },
   statusLabel: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: colors.textMuted,
-    letterSpacing: 0.8,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.6,
   },
-  singerBadge: {
+  singerPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(139, 92, 246, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.32)',
   },
-  singerIcon: {
-    fontSize: 11,
-  },
-  singerText: {
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  singerHighlight: {
-    color: colors.accent,
+  singerName: {
+    fontSize: 12,
     fontWeight: '800',
+    color: '#C084FC',
   },
-  idleSingerText: {
-    fontSize: 11,
-    color: colors.textSubtle,
-    fontWeight: '600',
+  songRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 14,
+    marginBottom: 16,
   },
-  titleRow: {
-    marginBottom: 10,
+  thumbnail: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+  },
+  thumbnailPlaceholder: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  songInfo: {
+    flex: 1,
+    justifyContent: 'center',
   },
   songTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
-    color: colors.text,
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
-  idleText: {
-    fontSize: 12,
-    color: colors.textSubtle,
+  artistName: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#94A3B8',
+    marginTop: 3,
   },
-  progressSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 12,
-  },
-  timeText: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-    minWidth: 38,
+  progressContainer: {
+    width: '100%',
   },
   progressBarTrack: {
-    flex: 1,
-    height: 5,
+    width: '100%',
+    height: 8,
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 3,
-    position: 'relative',
-    justifyContent: 'center',
+    borderRadius: 4,
+    overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: colors.secondary,
-    borderRadius: 3,
+    borderRadius: 4,
   },
-  scrubberThumb: {
-    position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#FFFFFF',
-    top: -2.5,
-    marginLeft: -4,
-    shadowColor: colors.secondary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  bottomRow: {
+  timeRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-  },
-  controlsRow: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    marginTop: 6,
   },
-  heroPlayBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    gap: 6,
-    minWidth: 90,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  heroPlayBtnActive: {
-    backgroundColor: colors.secondary,
-    shadowColor: colors.secondary,
-  },
-  heroPauseBtn: {
-    backgroundColor: '#F59E0B',
-    shadowColor: '#F59E0B',
-  },
-  heroPlayIcon: {
-    fontSize: 14,
-    color: '#0A0A0F',
-    fontWeight: '900',
-  },
-  heroPlayText: {
+  timeText: {
+    color: '#94A3B8',
     fontSize: 12,
-    fontWeight: '900',
-    color: '#0A0A0F',
-    letterSpacing: 0.6,
-  },
-  skipPillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(139, 92, 246, 0.18)',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.35)',
-    gap: 4,
-  },
-  skipPillIcon: {
-    fontSize: 13,
-    color: colors.primary,
-  },
-  skipPillText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.primary,
-  },
-  statusTip: {
-    flex: 1,
-  },
-  statusTipText: {
-    fontSize: 11,
-    color: colors.textSubtle,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     fontWeight: '600',
   },
-  fullscreenBtn: {
+  idleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  idleDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#64748B',
+  },
+  idleText: {
+    fontSize: 13,
+    color: '#94A3B8',
+    fontWeight: '600',
+  },
+  guestControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingTop: 12,
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  guestControlBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
     borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
   },
-  fullscreenText: {
-    color: colors.secondary,
-    fontSize: 11,
-    fontWeight: '800',
+  guestControlText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

@@ -246,10 +246,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   activePillGlow: {
-    shadowColor: '#8B5CF6',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.45,
-    shadowRadius: 8,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   list: {
     paddingBottom: 24,

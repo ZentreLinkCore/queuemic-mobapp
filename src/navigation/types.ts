@@ -2,7 +2,7 @@ export type RootStackParamList = {
   Splash: undefined;
   Home: undefined;
   CreateRoom: undefined;
-  JoinRoom: undefined;
+  JoinRoom: { code?: string } | undefined;
   GuestRoom: { roomCode: string };
   HostPlayer: { roomCode: string };
   SongSearch: { roomCode: string };

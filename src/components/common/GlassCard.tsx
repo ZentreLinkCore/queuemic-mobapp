@@ -1,5 +1,6 @@
 import React from 'react';
-import { ViewStyle, StyleProp, Platform } from 'react-native';
+import { ViewStyle, StyleProp, Platform, StyleSheet } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { Box, useTheme, Theme } from '../../theme';
 import { BoxProps } from '@shopify/restyle';
 
@@ -8,6 +9,7 @@ interface GlassCardProps extends BoxProps<Theme> {
   style?: StyleProp<ViewStyle>;
   highlight?: boolean;
   accentColor?: keyof Theme['colors'];
+  enableBlur?: boolean;
 }
 
 export const GlassCard: React.FC<GlassCardProps> = ({
@@ -15,13 +17,14 @@ export const GlassCard: React.FC<GlassCardProps> = ({
   style,
   highlight = false,
   accentColor = 'primary',
+  enableBlur = true,
   ...rest
 }) => {
   const theme = useTheme();
 
   return (
     <Box
-      backgroundColor="surfaceElevated"
+      backgroundColor="glass"
       borderRadius="xl"
       borderWidth={highlight ? 1.5 : 1}
       borderColor={highlight ? accentColor : 'surfaceBorder'}
@@ -40,6 +43,15 @@ export const GlassCard: React.FC<GlassCardProps> = ({
       ]}
       {...rest}
     >
+      {/* Native Hardware-Accelerated Frosted Glass Layer */}
+      {enableBlur && Platform.OS !== 'web' && (
+        <BlurView
+          intensity={Platform.OS === 'ios' ? 30 : 50}
+          tint="dark"
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+
       {/* Top Subtle Highlight Reflection Line */}
       <Box
         position="absolute"

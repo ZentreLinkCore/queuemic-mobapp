@@ -83,9 +83,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   addBtnShadow: {
-    shadowColor: '#8B5CF6',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
+    shadowOpacity: 0,
+    elevation: 0,
   },
 });

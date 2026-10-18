@@ -9,6 +9,7 @@ import {
   Animated,
   Dimensions,
   BackHandler,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ import { SearchInput } from './SearchInput';
 import { SongSearchResultItem } from './SongSearchResultItem';
 import { SongSearchSkeleton } from './SongSearchSkeleton';
 import { AddSingerModal } from './AddSingerModal';
+import { Toast } from '../common/Toast';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useQueueStore } from '../../store/useQueueStore';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -57,6 +59,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
 }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 768;
   const { nickname } = useAuthStore();
   const { queue, currentPlaying, addToQueue } = useQueueStore();
 
@@ -66,6 +70,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
   const [query, setQuery] = useState('');
   const [activeCategoryId, setActiveCategoryId] = useState('all');
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
+  const [recentlyQueuedIds, setRecentlyQueuedIds] = useState<Set<number>>(new Set());
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const debouncedQuery = useDebounce(query, 300);
   const guardSubmit = useSubmitGuard(500);
@@ -143,6 +149,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
 
   const handleConfirmAddQueue = async (singerName: string) => {
     if (!selectedSong) return;
+    const songToQueue = selectedSong;
     const singer = singerName || nickname || 'Singer';
     setSelectedSong(null);
 
@@ -150,11 +157,13 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     await guardSubmit(async () => {
       try {
         const res = await queueApi.addToQueue(roomCode, {
-          songId: selectedSong.id,
+          songId: songToQueue.id,
           singerName: singer,
         });
         if (res.success && res.data) {
           addToQueue(res.data);
+          setRecentlyQueuedIds((prev) => new Set(prev).add(songToQueue.id));
+          setToastMessage(`Queued "${songToQueue.title}" for ${singer}!`);
         }
         // Stays open so more songs can be added; the result row flips to "Queued"
       } catch (err: any) {
@@ -195,7 +204,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
         },
       ]}
     >
-
+      <Box flex={1} width="100%" style={isTablet && styles.modalContentTablet}>
         {/* Modal Top Header Bar */}
         <Box
           paddingHorizontal="l"
@@ -321,7 +330,10 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.list}
               renderItem={({ item }) => {
-                const isQueued = currentPlaying?.songId === item.id || queue.some((q) => q.songId === item.id);
+                const isQueued =
+                  currentPlaying?.songId === item.id ||
+                  queue.some((q) => q.songId === item.id) ||
+                  recentlyQueuedIds.has(item.id);
                 return (
                   <SongSearchResultItem
                     song={item}
@@ -355,7 +367,16 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
           onConfirm={handleConfirmAddQueue}
           onCancel={() => setSelectedSong(null)}
         />
-      </Animated.View>
+
+        {/* Floating Queue Success Toast Notification */}
+        {toastMessage && (
+          <Toast
+            message={toastMessage}
+            onDone={() => setToastMessage(null)}
+          />
+        )}
+      </Box>
+    </Animated.View>
   );
 };
 
@@ -364,6 +385,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#0D0E15',
     zIndex: 9999,
     elevation: 10,
+  },
+  modalContentTablet: {
+    maxWidth: 680,
+    alignSelf: 'center',
   },
   categories: {
     gap: 8,

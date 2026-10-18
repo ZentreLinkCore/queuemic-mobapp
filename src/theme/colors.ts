@@ -37,3 +37,8 @@ export const colors = {
   nextUp: '#F59E0B',
   skipped: '#64748B',
 };
+
+export const AVATAR_COLORS = [
+  '#8B5CF6', '#EC4899', '#06B6D4', '#10B981',
+  '#F59E0B', '#6366F1', '#3B82F6', '#D946EF',
+] as const;
