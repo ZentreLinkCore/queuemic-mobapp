@@ -601,15 +601,19 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
     return clearRevealTimer;
   }, [videoId]);
 
-  // Auto-hide HUD controls after 4.5 seconds of inactivity in fullscreen
+  // Auto-hide HUD controls after 4.5 seconds of inactivity in fullscreen (disabled in PiP)
   useEffect(() => {
+    if (isPictureInPicture) {
+      setShowFullscreenHud(false);
+      return;
+    }
     if (isFullscreen && showFullscreenHud) {
       const timer = setTimeout(() => {
         setShowFullscreenHud(false);
       }, 4500);
       return () => clearTimeout(timer);
     }
-  }, [isFullscreen, showFullscreenHud]);
+  }, [isFullscreen, showFullscreenHud, isPictureInPicture]);
 
   // Play/pause handler supporting both Mobile WebView and Web player
   useEffect(() => {
@@ -772,8 +776,8 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
         )}
 
         {/* Tap shield: the video itself never reacts to taps — only our Play/Pause buttons control it.
-            Fullscreen: a tap toggles the HUD. Normal mode: taps are simply swallowed. */}
-        {isFullscreen ? (
+            Fullscreen: a tap toggles the HUD. Normal mode or PiP: taps are simply swallowed. */}
+        {isFullscreen && !isPictureInPicture ? (
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
@@ -865,8 +869,8 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
         )}
       </View>
 
-      {/* Floating Top HUD Bar (Fullscreen Mode on Tap) */}
-      {isFullscreen && showFullscreenHud && (
+      {/* Floating Top HUD Bar (Fullscreen Mode on Tap, hidden in PiP) */}
+      {isFullscreen && !isPictureInPicture && showFullscreenHud && (
         <View style={[styles.fullscreenTopHud, { top: Math.max(14, insets.top + 10) }]}>
           <View style={styles.singerBadge}>
             <View style={styles.liveIndicator} />
@@ -883,8 +887,8 @@ export const HostVideoPlayer: React.FC<HostVideoPlayerProps> = ({
         </View>
       )}
 
-      {/* Floating Bottom HUD Bar (Fullscreen Mode on Tap) */}
-      {isFullscreen && showFullscreenHud && (
+      {/* Floating Bottom HUD Bar (Fullscreen Mode on Tap, hidden in PiP) */}
+      {isFullscreen && !isPictureInPicture && showFullscreenHud && (
         <View style={[styles.fullscreenBottomHud, { bottom: Math.max(16, insets.bottom + 16) }]}>
           {/* Real-time Progress Bar */}
           <View style={styles.fullscreenProgressRow}>
