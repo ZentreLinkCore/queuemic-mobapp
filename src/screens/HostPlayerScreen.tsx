@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { FlatList, TouchableOpacity, StyleSheet, Alert, Platform, useWindowDimensions, BackHandler, DeviceEventEmitter, NativeModules } from 'react-native';
+import { View, FlatList, TouchableOpacity, StyleSheet, Alert, Platform, useWindowDimensions, BackHandler, DeviceEventEmitter, NativeModules } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
+import { QrCode, Users, Settings } from 'lucide-react-native';
 import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
+import { ConnectionBanner } from '../components/common/ConnectionBanner';
 import { HostVideoPlayer } from '../components/player/HostVideoPlayer';
 import { PlaybackControls } from '../components/player/PlaybackControls';
 import { NextUpOverlay } from '../components/player/NextUpOverlay';
@@ -19,6 +21,7 @@ import { TransferHostModal } from '../components/room/TransferHostModal';
 import { SongSearchModal } from '../components/search/SongSearchModal';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore, getLivePlaybackPosition } from '../store/usePlaybackStore';
 import { useKeepAwakeHost } from '../hooks/useKeepAwakeHost';
@@ -44,6 +47,7 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     currentRoom,
     members,
     setMembers,
+    setLastRoom,
   } = useRoomStore();
 
   const { currentPlaying, queue, moveItem, removeFromQueue, skipSong } = useQueueStore();
@@ -66,6 +70,17 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
   const [seekTarget, setSeekTarget] = useState<number | null>(null);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
   const [isInPip, setIsInPip] = useState(false);
+
+  // Keep lastRoom updated in persistent storage
+  useEffect(() => {
+    if (roomCode) {
+      setLastRoom({
+        code: roomCode.toUpperCase(),
+        name: currentRoom?.name || 'QueueMic Host',
+        nickname: useAuthStore.getState().nickname || 'Host',
+      });
+    }
+  }, [roomCode, currentRoom?.name, setLastRoom]);
 
   useEffect(() => {
     const sub = DeviceEventEmitter.addListener('onPictureInPictureModeChanged', (inPip: boolean) => {
@@ -185,9 +200,10 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const nextSong = queue.length > 0 ? queue[0] : null;
 
-  // TV / landscape: video on the left, Next Up + queue in a sidebar on the right (portrait stays stacked)
+  // TV / tablet / landscape: video on the left, Next Up + queue in a sidebar on the right (portrait phones stay stacked)
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const showQueueSidebar = windowWidth > windowHeight && !isFullscreen;
+  const isTablet = windowWidth >= 768;
+  const showQueueSidebar = (isTablet || windowWidth > windowHeight) && !isFullscreen;
 
   const handleTransferHost = async () => {
     if (!targetMemberForTransfer) return;
@@ -301,83 +317,52 @@ export const HostPlayerScreen: React.FC<Props> = ({ route, navigation }) => {
     <Box flex={1} backgroundColor="mainBackground">
       <StatusBar hidden={isFullscreen || isPipMode} />
       {!isFullscreen && !isPipMode && (
-        <HeaderBar
-          title={currentRoom?.name || 'QueueMic Host'}
-          subtitle={`Host TV Control • Code: ${roomCode}`}
-          rightAction={
-            <Box flexDirection="row" alignItems="center" gap="s">
-              {/* QR Code Trigger Pill */}
-              <TouchableOpacity
-                onPress={() => setIsQrModalVisible(true)}
-                activeOpacity={0.75}
-                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-              >
-                <Box
-                  height={38}
-                  paddingHorizontal="m"
-                  borderRadius="l"
-                  backgroundColor="surfaceElevated"
-                  borderWidth={1.5}
-                  borderColor="secondary"
-                  flexDirection="row"
-                  alignItems="center"
-                  gap="xs"
-                  style={styles.headerBtnShadow}
+        <>
+          <HeaderBar
+            title={currentRoom?.name || 'QueueMic Host'}
+            subtitle="Host TV •"
+            roomCode={roomCode}
+            showTvBadge={true}
+            tvBadgeColor="purple"
+            rightAction={
+              <View style={styles.headerRightActions}>
+                {/* QR Code Action Button */}
+                <TouchableOpacity
+                  onPress={() => setIsQrModalVisible(true)}
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  style={[styles.headerActionBtn, styles.headerQrBtn]}
                 >
-                  <Text color="secondary" fontSize={14} fontWeight="900">
-                    📱 QR
-                  </Text>
-                </Box>
-              </TouchableOpacity>
+                  <QrCode size={14} color="#06B6D4" strokeWidth={2.2} />
+                  <Text style={styles.headerQrText}>QR</Text>
+                </TouchableOpacity>
 
-              {/* Members Count Pill */}
-              <TouchableOpacity
-                onPress={() => setIsMemberListVisible(true)}
-                activeOpacity={0.75}
-                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-              >
-                <Box
-                  height={38}
-                  paddingHorizontal="m"
-                  borderRadius="l"
-                  backgroundColor="surfaceElevated"
-                  borderWidth={1}
-                  borderColor="primaryGlow"
-                  flexDirection="row"
-                  alignItems="center"
-                  gap="xs"
-                  style={styles.headerBtnShadow}
+                {/* Members Count Button */}
+                <TouchableOpacity
+                  onPress={() => setIsMemberListVisible(true)}
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  style={[styles.headerActionBtn, styles.headerMembersBtn]}
                 >
-                  <Text color="primaryLight" fontSize={12} fontWeight="800">
-                    👥 {members.length}
-                  </Text>
-                </Box>
-              </TouchableOpacity>
+                  <Users size={14} color="#A78BFA" strokeWidth={2.2} />
+                  <Text style={styles.headerMembersText}>{members.length}</Text>
+                </TouchableOpacity>
 
-              {/* Settings Icon Button */}
-              <TouchableOpacity
-                onPress={() => navigation.navigate('Settings', { roomCode })}
-                activeOpacity={0.75}
-                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-              >
-                <Box
-                  width={38}
-                  height={38}
-                  borderRadius="l"
-                  backgroundColor="surfaceElevated"
-                  borderWidth={1}
-                  borderColor="surfaceBorderLight"
-                  alignItems="center"
-                  justifyContent="center"
-                  style={styles.headerBtnShadow}
+                {/* Settings Button */}
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('Settings', { roomCode })}
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  style={[styles.headerActionBtn, styles.headerSettingsBtn]}
                 >
-                  <Text fontSize={16}>⚙️</Text>
-                </Box>
-              </TouchableOpacity>
-            </Box>
-          }
-        />
-      )}
+                  <Settings size={15} color="#94A3B8" strokeWidth={2} />
+                </TouchableOpacity>
+              </View>
+            }
+          />
+        <ConnectionBanner />
+      </>
+    )}
 
       {/* Portrait: video above the queue. Landscape: video left, queue sidebar right */}
       <Box flex={1} flexDirection={showQueueSidebar && !isPipMode ? 'row' : 'column'}>
@@ -531,11 +516,46 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 40,
   },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  headerActionBtn: {
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerQrBtn: {
+    paddingHorizontal: 9,
+    borderColor: 'rgba(6, 182, 212, 0.35)',
+    gap: 4,
+  },
+  headerQrText: {
+    color: '#06B6D4',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  headerMembersBtn: {
+    paddingHorizontal: 9,
+    borderColor: 'rgba(139, 92, 246, 0.35)',
+    gap: 4,
+  },
+  headerMembersText: {
+    color: '#A78BFA',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  headerSettingsBtn: {
+    width: 34,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
   headerBtnShadow: {
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 5,
-    elevation: 3,
+    shadowOpacity: 0,
+    elevation: 0,
   },
 });

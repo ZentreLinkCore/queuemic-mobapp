@@ -57,10 +57,12 @@ export const MemberListSheet: React.FC<MemberListSheetProps> = ({
             alignItems="center"
             marginBottom="l"
           >
-            <Box>
+            <Box flex={1} marginRight="s">
               <Text variant="h2">Party Members 👥</Text>
               <Text variant="caption" color="textMuted" marginTop="xxs">
-                {members.length} singers connected
+                {isCurrentUserHost
+                  ? 'Tap "Make Host" to transfer room control'
+                  : `${members.length} singers connected`}
               </Text>
             </Box>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -117,7 +119,20 @@ export const MemberListSheet: React.FC<MemberListSheetProps> = ({
                   </Box>
                 </Box>
 
-                {isCurrentUserHost && item.role !== 'host' && onTransferHostClick && (
+                {item.role === 'host' ? (
+                  <Box
+                    backgroundColor="surfaceElevated"
+                    borderWidth={1}
+                    borderColor="accentGlow"
+                    paddingHorizontal="m"
+                    paddingVertical="xs"
+                    borderRadius="m"
+                  >
+                    <Text variant="captionBold" color="secondary">
+                      👑 Current Host
+                    </Text>
+                  </Box>
+                ) : isCurrentUserHost && onTransferHostClick ? (
                   <TouchableOpacity
                     onPress={() => onTransferHostClick(item)}
                     activeOpacity={0.8}
@@ -131,11 +146,11 @@ export const MemberListSheet: React.FC<MemberListSheetProps> = ({
                       borderRadius="m"
                     >
                       <Text variant="captionBold" color="primaryLight">
-                        Make Host
+                        👑 Make Host
                       </Text>
                     </Box>
                   </TouchableOpacity>
-                )}
+                ) : null}
               </Box>
             )}
           />

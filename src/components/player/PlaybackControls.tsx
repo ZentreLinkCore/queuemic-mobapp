@@ -6,6 +6,7 @@ import { KaraokeQueueItem, PlaybackState } from '../../types';
 import { triggerHaptic, HapticStyle } from '../../utils/haptics';
 
 import { SongDetailsModal } from './SongDetailsModal';
+import { AnimatedEqualizer } from '../common/AnimatedEqualizer';
 
 interface PlaybackControlsProps {
   currentSong?: KaraokeQueueItem | null;
@@ -74,16 +75,16 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
       {/* Top Header: Live Status Indicator & On Stage Singer */}
       <View style={styles.topRow}>
         <View style={styles.streamBadge}>
-          <View
-            style={[
-              styles.statusDot,
-              isPlaying
-                ? styles.statusDotLive
-                : isBuffering
-                ? styles.statusDotBuffering
-                : styles.statusDotPaused,
-            ]}
-          />
+          {isPlaying ? (
+            <AnimatedEqualizer isPlaying={true} color="#10B981" />
+          ) : (
+            <View
+              style={[
+                styles.statusDot,
+                isBuffering ? styles.statusDotBuffering : styles.statusDotPaused,
+              ]}
+            />
+          )}
           <Text style={styles.statusLabel}>
             {isPlaying
               ? (isHost ? 'STAGE LIVE' : 'LIVE TV SYNC')

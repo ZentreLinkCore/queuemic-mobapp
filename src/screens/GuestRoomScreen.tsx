@@ -1,18 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import { FlatList, TouchableOpacity, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
+import { Tv, Activity, QrCode, Users, LogOut } from 'lucide-react-native';
 import { Box, Text, useTheme } from '../theme';
 import { HeaderBar } from '../components/common/HeaderBar';
+import { ConnectionBanner } from '../components/common/ConnectionBanner';
 import { HostVideoPlayer } from '../components/player/HostVideoPlayer';
 import { PlaybackControls } from '../components/player/PlaybackControls';
+import { GuestPlaybackBar } from '../components/player/GuestPlaybackBar';
 import { NextUpOverlay } from '../components/player/NextUpOverlay';
 import { QueueItemCard } from '../components/queue/QueueItemCard';
 import { EmptyQueueState } from '../components/queue/EmptyQueueState';
 import { MemberListSheet } from '../components/room/MemberListSheet';
+import { QRCodeModal } from '../components/room/QRCodeModal';
 import { SongSearchModal } from '../components/search/SongSearchModal';
 import { NeonButton } from '../components/common/NeonButton';
 import { useRoomStore } from '../store/useRoomStore';
@@ -26,21 +30,23 @@ import { roomApi } from '../api/roomApi';
 import { queueApi } from '../api/queueApi';
 import { playbackApi } from '../api/playbackApi';
 import { autoExitRoomSession } from '../navigation/navigationRef';
-import { KaraokeQueueItem } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GuestRoom'>;
 
 export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isTablet = windowWidth >= 768;
   const { roomCode } = route.params;
   const {
     currentRoom,
     members,
     setMembers,
     leaveRoom,
+    setLastRoom,
   } = useRoomStore();
-  const { nickname: currentNickname, memberId } = useAuthStore();
+  const { memberId } = useAuthStore();
   const { currentPlaying, queue, moveItem, removeFromQueue } = useQueueStore();
   const {
     state: playbackState,
@@ -54,7 +60,10 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     toggleFullscreen,
   } = usePlaybackStore();
 
+  const showQueueSidebar = (isTablet || windowWidth > windowHeight) && !isFullscreen;
+  const [viewMode, setViewMode] = useState<'video' | 'progress'>('video');
   const [isMemberListVisible, setIsMemberListVisible] = useState(false);
+  const [isQRCodeModalVisible, setIsQRCodeModalVisible] = useState(false);
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
   // Only the host's TV is heard by default; resets to muted every time the guest enters the room
   const [isListening, setIsListening] = useState(false);
@@ -153,7 +162,25 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
+  // Keep lastRoom updated in persistent storage so guest can rejoin after exiting
+  useEffect(() => {
+    if (roomCode) {
+      setLastRoom({
+        code: roomCode.toUpperCase(),
+        name: currentRoom?.name || `QueueMic ${roomCode.toUpperCase()}`,
+        nickname: useAuthStore.getState().nickname || 'Singer',
+      });
+    }
+  }, [roomCode, currentRoom?.name, setLastRoom]);
+
   const handleLeave = () => {
+    if (roomCode) {
+      setLastRoom({
+        code: roomCode.toUpperCase(),
+        name: currentRoom?.name || `QueueMic ${roomCode.toUpperCase()}`,
+        nickname: useAuthStore.getState().nickname || 'Singer',
+      });
+    }
     roomApi.leaveRoom(roomCode).catch(() => {});
     leaveRoom();
     navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
@@ -164,162 +191,265 @@ export const GuestRoomScreen: React.FC<Props> = ({ route, navigation }) => {
       <StatusBar hidden={isFullscreen} />
 
       {!isFullscreen && (
-        <HeaderBar
-          title={currentRoom?.name || 'QueueMic Room'}
-          subtitle={`Guest View • Room Code: ${roomCode}`}
-          rightAction={
-            <Box flexDirection="row" alignItems="center" gap="s">
-              {/* Members Count Pill */}
-              <TouchableOpacity
-                onPress={() => setIsMemberListVisible(true)}
-                activeOpacity={0.75}
-                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-              >
-                <Box
-                  height={38}
-                  paddingHorizontal="m"
-                  borderRadius="l"
-                  backgroundColor="surfaceElevated"
-                  borderWidth={1}
-                  borderColor="primaryGlow"
-                  flexDirection="row"
-                  alignItems="center"
-                  gap="xs"
-                  style={styles.headerBtnShadow}
+        <>
+          <HeaderBar
+            title={currentRoom?.name || 'QueueMic Room'}
+            subtitle="Guest View •"
+            roomCode={roomCode}
+            showTvBadge={true}
+            tvBadgeColor="cyan"
+            rightAction={
+              <View style={styles.headerRightActions}>
+                {/* QR Code Action Button */}
+                <TouchableOpacity
+                  onPress={() => setIsQRCodeModalVisible(true)}
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  style={[styles.headerActionBtn, styles.headerQrBtn]}
                 >
-                  <Text color="primaryLight" fontSize={12} fontWeight="800">
-                    👥 {members.length}
-                  </Text>
-                </Box>
+                  <QrCode size={14} color="#06B6D4" strokeWidth={2.2} />
+                  <Text style={styles.headerQrText}>QR</Text>
+                </TouchableOpacity>
+
+                {/* Members Count Pill */}
+                <TouchableOpacity
+                  onPress={() => setIsMemberListVisible(true)}
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  style={[styles.headerActionBtn, styles.headerMembersBtn]}
+                >
+                  <Users size={14} color="#A78BFA" strokeWidth={2.2} />
+                  <Text style={styles.headerMembersText}>{members.length}</Text>
+                </TouchableOpacity>
+
+                {/* Exit Room Button */}
+                <TouchableOpacity
+                  onPress={handleLeave}
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  style={[styles.headerActionBtn, styles.headerLeaveBtn]}
+                >
+                  <LogOut size={15} color="#F87171" strokeWidth={2.2} />
+                </TouchableOpacity>
+              </View>
+            }
+          />
+
+          {/* Real-time Connection Health Banner */}
+          <ConnectionBanner />
+
+          {/* Dual-View Switcher: Video Stage vs Live Progress */}
+          <Box
+            flexDirection="row"
+            alignItems="center"
+            justifyContent="center"
+            paddingVertical="s"
+            paddingHorizontal="m"
+            backgroundColor="mainBackground"
+            borderBottomWidth={1}
+            borderBottomColor="surfaceBorder"
+          >
+            <Box
+              flexDirection="row"
+              backgroundColor="surfaceElevated"
+              borderRadius="l"
+              padding="xxs"
+              borderWidth={1}
+              borderColor="surfaceBorderLight"
+            >
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setViewMode('video')}
+                style={[
+                  styles.tabBtn,
+                  viewMode === 'video' && styles.tabBtnActive,
+                ]}
+              >
+                <Tv
+                  size={14}
+                  color={viewMode === 'video' ? '#0A0A14' : theme.colors.textMuted}
+                  strokeWidth={2.4}
+                />
+                <Text
+                  style={[
+                    styles.tabText,
+                    viewMode === 'video' && styles.tabTextActive,
+                  ]}
+                >
+                  Video Stage
+                </Text>
               </TouchableOpacity>
 
-              {/* Exit Room Button */}
               <TouchableOpacity
-                onPress={handleLeave}
-                activeOpacity={0.75}
-                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                activeOpacity={0.8}
+                onPress={() => setViewMode('progress')}
+                style={[
+                  styles.tabBtn,
+                  viewMode === 'progress' && styles.tabBtnActive,
+                ]}
               >
-                <Box
-                  height={38}
-                  paddingHorizontal="m"
-                  borderRadius="l"
-                  backgroundColor="surfaceElevated"
-                  borderWidth={1}
-                  borderColor="dangerGlow"
-                  flexDirection="row"
-                  alignItems="center"
-                  style={styles.headerBtnShadow}
+                <Activity
+                  size={14}
+                  color={viewMode === 'progress' ? '#0A0A14' : theme.colors.textMuted}
+                  strokeWidth={2.4}
+                />
+                <Text
+                  style={[
+                    styles.tabText,
+                    viewMode === 'progress' && styles.tabTextActive,
+                  ]}
                 >
-                  <Text color="dangerLight" fontSize={12} fontWeight="800">
-                    🚪 Leave
-                  </Text>
-                </Box>
+                  Live Progress
+                </Text>
               </TouchableOpacity>
             </Box>
-          }
-        />
+          </Box>
+        </>
       )}
 
-      {/* Embedded Edge-to-Edge YouTube Karaoke Video Player & Synchronized Playback Deck */}
-      <Box
-        style={!isFullscreen ? styles.playerWrapperNormal : StyleSheet.absoluteFill}
-        backgroundColor="black"
-      >
-        <HostVideoPlayer
-          currentSong={currentPlaying}
-          playbackState={playbackState}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={toggleFullscreen}
-          onPlayPause={canControlPlayback ? handlePlayPause : undefined}
-          onSkip={canControlPlayback ? handleSkip : undefined}
-          nextSong={nextSong}
-          currentTimeSeconds={currentTimeSeconds}
-          durationSeconds={durationSeconds}
-          syncAnchor={syncAnchor}
-          followHost
-          muted={!isListening}
-          onToggleMute={() => setIsListening((listening) => !listening)}
-          onTimeUpdate={(c, d) => {
-            setCurrentTime(c);
-            setDuration(d);
-          }}
-        />
-
-        {!isFullscreen && (
-          <PlaybackControls
-            currentSong={currentPlaying}
-            playbackState={playbackState}
-            onPlayPause={canControlPlayback ? handlePlayPause : undefined}
-            onSkip={canControlPlayback ? handleSkip : undefined}
-            onToggleFullscreen={toggleFullscreen}
-            isFullscreen={false}
-            currentTimeSeconds={currentTimeSeconds}
-            durationSeconds={durationSeconds}
-            canControlPlayback={canControlPlayback}
-            isHost={false}
-          />
-        )}
-      </Box>
-
-      {/* Queue List with Modern Reorder Buttons */}
-      <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
-        <FlatList
-          data={queue}
-          keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={[
-            styles.queueContent,
-            { paddingBottom: Math.max(insets.bottom + 36, 48) },
+      {/* Responsive Multi-Pane Container (side-by-side on tablets / landscape, stacked on portrait phones) */}
+      <Box flex={1} flexDirection={showQueueSidebar ? 'row' : 'column'}>
+        {/* Left Column / Stage Pane */}
+        <Box
+          style={[
+            showQueueSidebar && {
+              width: isTablet && windowWidth <= windowHeight ? '52%' : '60%',
+              alignSelf: 'flex-start',
+            },
           ]}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={
-            <Box>
-              <NextUpOverlay nextItem={nextSong} />
+        >
+          {/* Embedded YouTube Karaoke Video Player Container:
+              Kept mounted in DOM/native tree at all times to prevent YouTube player destruction on tab switch */}
+          <Box
+            style={
+              viewMode === 'progress' && !isFullscreen
+                ? styles.playerHidden
+                : !isFullscreen
+                ? styles.playerWrapperNormal
+                : StyleSheet.absoluteFill
+            }
+            backgroundColor="black"
+          >
+            <HostVideoPlayer
+              currentSong={currentPlaying}
+              playbackState={playbackState}
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={toggleFullscreen}
+              onPlayPause={canControlPlayback ? handlePlayPause : undefined}
+              onSkip={canControlPlayback ? handleSkip : undefined}
+              nextSong={nextSong}
+              currentTimeSeconds={currentTimeSeconds}
+              durationSeconds={durationSeconds}
+              syncAnchor={syncAnchor}
+              followHost
+              muted={!isListening}
+              onToggleMute={() => setIsListening((listening) => !listening)}
+              onTimeUpdate={(c, d) => {
+                setCurrentTime(c);
+                setDuration(d);
+              }}
+            />
 
-              <Box
-                flexDirection="row"
-                justifyContent="space-between"
-                alignItems="center"
-                marginTop="s"
-                marginBottom="m"
-              >
-                <Box>
-                  <Text variant="h3">Up Next in Queue</Text>
-                  <Text variant="caption" color="textMuted" marginTop="xxs">
-                    {canReorder ? 'Reorder songs or jump to Top' : `${queue.length} songs waiting`}
-                  </Text>
-                </Box>
+            {!isFullscreen && (
+              <PlaybackControls
+                currentSong={currentPlaying}
+                playbackState={playbackState}
+                onPlayPause={canControlPlayback ? handlePlayPause : undefined}
+                onSkip={canControlPlayback ? handleSkip : undefined}
+                onToggleFullscreen={toggleFullscreen}
+                isFullscreen={false}
+                currentTimeSeconds={currentTimeSeconds}
+                durationSeconds={durationSeconds}
+                canControlPlayback={canControlPlayback}
+                isHost={false}
+              />
+            )}
+          </Box>
 
-                <NeonButton
-                  title="+ Add Song"
-                  size="sm"
-                  variant="primary"
-                  onPress={() => setIsSearchModalVisible(true)}
-                />
-              </Box>
-            </Box>
-          }
-          renderItem={({ item, index }) => (
-            <QueueItemCard
-              item={item}
-              canReorder={canReorder}
-              canMoveUp={index > 0}
-              canMoveDown={index < queue.length - 1}
-              onMoveUp={() => handleMoveQueueItem(item.id, 'up')}
-              onMoveDown={() => handleMoveQueueItem(item.id, 'down')}
-              onMoveTop={() => handleMoveQueueItem(item.id, 'top')}
-              onRemove={item.requestedByMemberId === memberId ? () => handleRemoveItem(item.id) : undefined}
+          {/* Live Progress View Mode: Renders GuestPlaybackBar matching web */}
+          {viewMode === 'progress' && !isFullscreen && (
+            <GuestPlaybackBar
+              currentSong={currentPlaying}
+              playbackState={playbackState}
+              currentTimeSeconds={currentTimeSeconds}
+              durationSeconds={durationSeconds}
+              canControlPlayback={canControlPlayback}
+              onPlayPause={canControlPlayback ? handlePlayPause : undefined}
+              onSkip={canControlPlayback ? handleSkip : undefined}
+              onToggleFullscreen={toggleFullscreen}
+              isFullscreen={isFullscreen}
             />
           )}
-          ListEmptyComponent={
-            <EmptyQueueState onSearchPress={() => setIsSearchModalVisible(true)} />
-          }
-        />
+        </Box>
+
+        {/* Right Column / Queue Pane */}
+        <Box flex={1} style={isFullscreen ? styles.hidden : undefined}>
+          <FlatList
+            data={queue}
+            keyExtractor={(item) => item.id.toString()}
+            contentContainerStyle={[
+              styles.queueContent,
+              { paddingBottom: Math.max(insets.bottom + 36, 48) },
+            ]}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              <Box>
+                <NextUpOverlay nextItem={nextSong} />
+
+                <Box
+                  flexDirection="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  marginTop="s"
+                  marginBottom="m"
+                >
+                  <Box>
+                    <Text variant="h3">Up Next in Queue</Text>
+                    <Text variant="caption" color="textMuted" marginTop="xxs">
+                      {canReorder ? 'Reorder songs or jump to Top' : `${queue.length} songs waiting`}
+                    </Text>
+                  </Box>
+
+                  <NeonButton
+                    title="+ Add Song"
+                    size="sm"
+                    variant="primary"
+                    onPress={() => setIsSearchModalVisible(true)}
+                  />
+                </Box>
+              </Box>
+            }
+            renderItem={({ item, index }) => (
+              <QueueItemCard
+                item={item}
+                canReorder={canReorder}
+                canMoveUp={index > 0}
+                canMoveDown={index < queue.length - 1}
+                onMoveUp={() => handleMoveQueueItem(item.id, 'up')}
+                onMoveDown={() => handleMoveQueueItem(item.id, 'down')}
+                onMoveTop={() => handleMoveQueueItem(item.id, 'top')}
+                onRemove={item.requestedByMemberId === memberId ? () => handleRemoveItem(item.id) : undefined}
+              />
+            )}
+            ListEmptyComponent={
+              <EmptyQueueState onSearchPress={() => setIsSearchModalVisible(true)} />
+            }
+          />
+        </Box>
       </Box>
 
       <SongSearchModal
         visible={isSearchModalVisible}
         roomCode={roomCode}
         onClose={() => setIsSearchModalVisible(false)}
+      />
+
+      {/* QR Code Scannable Modal */}
+      <QRCodeModal
+        visible={isQRCodeModalVisible}
+        roomCode={roomCode}
+        roomName={currentRoom?.name || 'QueueMic Room'}
+        onClose={() => setIsQRCodeModalVisible(false)}
       />
 
       {/* Connected Members Bottom Sheet */}
@@ -337,6 +467,11 @@ const styles = StyleSheet.create({
   hidden: {
     display: 'none',
   },
+  playerHidden: {
+    height: 0,
+    opacity: 0,
+    overflow: 'hidden',
+  },
   playerWrapperNormal: {
     paddingHorizontal: 0,
     paddingTop: 0,
@@ -346,11 +481,68 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 32,
   },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  headerActionBtn: {
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerQrBtn: {
+    paddingHorizontal: 9,
+    borderColor: 'rgba(6, 182, 212, 0.35)',
+    gap: 4,
+  },
+  headerQrText: {
+    color: '#06B6D4',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  headerMembersBtn: {
+    paddingHorizontal: 9,
+    borderColor: 'rgba(139, 92, 246, 0.35)',
+    gap: 4,
+  },
+  headerMembersText: {
+    color: '#A78BFA',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  headerLeaveBtn: {
+    width: 34,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+  },
   headerBtnShadow: {
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 5,
-    elevation: 3,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  tabBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  tabBtnActive: {
+    backgroundColor: '#06B6D4',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  tabText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#94A3B8',
+  },
+  tabTextActive: {
+    color: '#0A0A14',
+    fontWeight: '800',
   },
 });

@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Box, Text, useTheme } from '../../theme';
 import { GlassCard } from '../common/GlassCard';
+import { AnimatedEqualizer } from '../common/AnimatedEqualizer';
 import { KaraokeQueueItem } from '../../types';
 
 interface NowPlayingHeroProps {
@@ -67,13 +68,7 @@ export const NowPlayingHero: React.FC<NowPlayingHeroProps> = ({
             paddingVertical="xxs"
             borderRadius="m"
           >
-            <Box
-              width={8}
-              height={8}
-              borderRadius="full"
-              backgroundColor="success"
-              marginRight="xs"
-            />
+            <AnimatedEqualizer isPlaying={true} color="#10B981" />
             <Text variant="badge" color="success">
               NOW PLAYING
             </Text>

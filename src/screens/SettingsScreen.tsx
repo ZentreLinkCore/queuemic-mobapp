@@ -9,12 +9,14 @@ import { GlassCard } from '../components/common/GlassCard';
 import { NeonButton } from '../components/common/NeonButton';
 import { QRCodeModal } from '../components/room/QRCodeModal';
 import { MemberListSheet } from '../components/room/MemberListSheet';
+import { TransferHostModal } from '../components/room/TransferHostModal';
 import { useRoomStore } from '../store/useRoomStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useQueueStore } from '../store/useQueueStore';
 import { usePlaybackStore } from '../store/usePlaybackStore';
 import { roomApi } from '../api/roomApi';
-import { navigateToHome } from '../navigation/navigationRef';
+import { navigateToHome, applyOwnRole } from '../navigation/navigationRef';
+import { RoomMember } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
@@ -34,6 +36,7 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const [isQrModalVisible, setIsQrModalVisible] = useState(false);
   const [isMemberListVisible, setIsMemberListVisible] = useState(false);
+  const [targetMemberForTransfer, setTargetMemberForTransfer] = useState<RoomMember | null>(null);
 
   // Read straight from the store, which every room sync hydrates from the server: a member who joined late
   // (or just became host) sees the real settings instead of defaults
@@ -73,6 +76,40 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
   );
 
   const isHost = role === 'host';
+
+  useEffect(() => {
+    roomApi
+      .getRoomMembers(roomCode)
+      .then((res) => {
+        if (res.success && Array.isArray(res.data)) {
+          useRoomStore.getState().setMembers(res.data);
+        }
+      })
+      .catch((err) => {
+        console.warn('⚠️ [Settings Load Members Error]:', err);
+      });
+  }, [roomCode, isMemberListVisible]);
+
+  const handleTransferHost = async () => {
+    if (!targetMemberForTransfer) return;
+    const target = targetMemberForTransfer;
+    setTargetMemberForTransfer(null);
+    setIsMemberListVisible(false);
+
+    try {
+      await roomApi.transferHost(roomCode, target.id);
+      applyOwnRole(roomCode, 'guest');
+    } catch (err: any) {
+      console.warn('⚠️ [Transfer Host Error]:', err);
+      const message =
+        err?.message || 'Could not transfer host controls. Check your connection and try again.';
+      if (Platform.OS === 'web') {
+        window.alert(message);
+      } else {
+        Alert.alert('Host not transferred', message);
+      }
+    }
+  };
 
   // Each control sends only its own setting, so it can never overwrite another one with a stale value
   const handleToggleGuestPlayback = async (value: boolean) => {
@@ -378,7 +415,15 @@ export const SettingsScreen: React.FC<Props> = ({ route, navigation }) => {
         visible={isMemberListVisible}
         members={members}
         onClose={() => setIsMemberListVisible(false)}
+        onTransferHostClick={isHost ? (member) => setTargetMemberForTransfer(member) : undefined}
         isCurrentUserHost={isHost}
+      />
+
+      <TransferHostModal
+        visible={!!targetMemberForTransfer}
+        targetMember={targetMemberForTransfer}
+        onConfirm={handleTransferHost}
+        onCancel={() => setTargetMemberForTransfer(null)}
       />
       </Box>
     </Animated.View>
