@@ -71,7 +71,6 @@ export async function fetchBroadcastingConfig(): Promise<any> {
     if (res.ok) {
       const data = await res.json();
       serverConfig = data;
-      console.log('📡 [Broadcasting Config Loaded from Backend]:', serverConfig);
       // Echo already connected using fallbacks: rebuild it on the backend's broadcaster and let rooms re-subscribe
       const configConnection = describeConnection(serverConfig);
       if (echoInstance && configConnection && configConnection !== activeConnection) {
@@ -81,7 +80,7 @@ export async function fetchBroadcastingConfig(): Promise<any> {
       return serverConfig;
     }
   } catch (e) {
-    console.log('ℹ️ [Broadcasting Config Fallback to Local Defaults]');
+    // Config fetch failed; fallback to local defaults
   } finally {
     isFetchingConfig = false;
   }
@@ -196,13 +195,6 @@ export function getEcho(): any {
       }),
     });
 
-    pusherClient.connection.bind('state_change', (states: any) => {
-      console.log(`📡 [Reverb WebSocket State]: ${states.previous} -> ${states.current}`);
-    });
-
-    pusherClient.connection.bind('connected', () => {
-      console.log(`🟢 [Reverb WebSocket Connected Successfully] (${activeConnection})`);
-    });
 
     pusherClient.connection.bind('error', (err: any) => {
       console.warn(`🔴 [Reverb WebSocket Connection Error]:`, err);
