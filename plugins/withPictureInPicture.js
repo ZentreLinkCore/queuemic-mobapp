@@ -27,7 +27,7 @@ class QueueMicPipModule(reactContext: ReactApplicationContext) : ReactContextBas
     pipEnabled = enabled
     pipIsPlaying = isPlaying
     pipCanControl = canControl
-    currentActivity?.let { activity ->
+    reactApplicationContext.currentActivity?.let { activity ->
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         activity.runOnUiThread {
           try {
@@ -87,22 +87,24 @@ class QueueMicPipPackage : BaseReactPackage() {
 }
 `;
 
-const PIP_IMPORTS = `import android.app.PictureInPictureParams
-import android.app.RemoteAction
-import android.app.PendingIntent
-import android.content.Intent
-import android.content.IntentFilter
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.graphics.drawable.Icon
-import android.util.Rational
-import android.content.res.Configuration
-import android.os.Build
-import androidx.lifecycle.Lifecycle
-import com.facebook.react.fabric.FabricUIManager
-import com.facebook.react.uimanager.UIManagerHelper
-import com.facebook.react.uimanager.common.UIManagerType
-import java.util.ArrayList`;
+const PIP_IMPORTS = [
+  'import android.app.PictureInPictureParams',
+  'import android.app.RemoteAction',
+  'import android.app.PendingIntent',
+  'import android.content.Intent',
+  'import android.content.IntentFilter',
+  'import android.content.BroadcastReceiver',
+  'import android.content.Context',
+  'import android.graphics.drawable.Icon',
+  'import android.util.Rational',
+  'import android.content.res.Configuration',
+  'import android.os.Build',
+  'import androidx.lifecycle.Lifecycle',
+  'import com.facebook.react.fabric.FabricUIManager',
+  'import com.facebook.react.uimanager.UIManagerHelper',
+  'import com.facebook.react.uimanager.common.UIManagerType',
+  'import java.util.ArrayList',
+];
 
 const PIP_METHODS = `
   private val pipActionReceiver = object : BroadcastReceiver() {
@@ -260,11 +262,12 @@ function setPiPMainActivity(config) {
   return withMainActivity(config, (modConfig) => {
     let contents = modConfig.modResults.contents;
 
-    // 1. Add imports if missing
-    if (!contents.includes('PictureInPictureParams')) {
+    // 1. Add imports if missing (prevent duplicate imports like android.os.Build)
+    const missingImports = PIP_IMPORTS.filter((imp) => !contents.includes(imp));
+    if (missingImports.length > 0) {
       contents = contents.replace(
         /package [^\n]+/,
-        (match) => `${match}\n\n${PIP_IMPORTS}`
+        (match) => `${match}\n\n${missingImports.join('\n')}`
       );
     }
 
